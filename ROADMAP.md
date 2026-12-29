@@ -6,8 +6,9 @@ The current priority is a usable first boot and a repeatable nested VM demonstra
 - [x] S01 — Persist the boot journal in an explicit application state directory. Add a versioned format, atomic writes, reload tests and safe recovery to Setup for missing, invalid or interrupted state. Never default tests to the user's home directory.
 - [x] S02 — Connect the journal to a tested lifecycle controller. Handle desktop selection, shutdown snapshot, pending launch, confirmation, timeout and manual retry. Exclude background NAS services. Prove restart across independent processes.
 - [x] S03a — Verify both last-active choices with fresh supervisors, live QMP status and disposable KVM images. Keep Setup recovery available after focus persistence errors.
-- [ ] S03b — Build a small native setup flow with an existing-image choice and a new-machine wizard. Use a private machine inventory and disposable test templates. Verify last-active selection. Keep the offline HTML concept as a reference.
-- [ ] S04 — Connect two live guest consoles to the shell. Test focus, held modifiers, emergency return to Setup, tab hiding, guest failure and reconnect. Identify local dependencies before asking to install anything.
+- [x] S03b — Native Qt Setup offers a starter and a named machine form with two disposable images. Private definitions survive reopening. Verify last-active cold start and keyboard echo in a single KVM text tab.
+- [ ] S04a — Extend the native lab to two simultaneous text consoles. Route input to the visible guest, test a return to Setup and keep the other guest running. Check real focus and both screens.
+- [ ] S04b — Connect graphical guest displays to the shell. Test focus, held modifiers, emergency return to Setup, tab hiding, guest failure and reconnect. Identify local dependencies before asking to install anything.
 - [ ] S05 — Build a minimal Linux/KVM host image in project-local output. Boot it in an isolated outer VM. Confirm inner KVM acceleration and repeat the two-guest test inside it. A VMX flag alone is insufficient.
 - [ ] S06 — Exercise a real Linux guest, then Windows with authorized media. Test virtual displays, audio, resize, input latency and memory usage. Keep the host lightweight.
 - [ ] S07 — Create a private virtual NAS with per-guest access. Test read-only, denied access and recovery with synthetic data.

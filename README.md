@@ -18,6 +18,14 @@ Open [index.html](index.html) from a local checkout in your browser and choose *
 | [Two-guest test](tools/syrinx-vm-check.py) | Run two 100-key sequences on small BIOS guests, checking both screens after every key. Fresh supervisors recover the last selected guest, first B and then A, for both reconnect and cold start. |
 | [Native console experiment](lab/) | A GTK and SPICE implementation for testing tab focus. Graphical switching still needs live validation. |
 
+## Native Setup
+
+Run `make setup` from a graphical Linux desktop with PyQt5, QEMU and KVM. The **Setup** tab offers **Starter A** or a new machine with a name and a choice of two bundled keyboard test images. Start a machine and type lowercase letters, digits or spaces in its tab. The text comes from a real BIOS guest through QEMU's monitor.
+
+This lab runs one offline 64 MiB guest at a time. Return to Setup and stop it to choose another. Close the window with a guest running to cold-boot that machine on the next launch. An interrupted launch returns to Setup for a manual retry. To skip automatic startup, run `/usr/bin/python3 -B native_setup.py --state .state/native-lab --setup`.
+
+Machine definitions and boot history stay in the private `.state/native-lab` directory. Guest memory and typed text are disposable. Only the two known lab images are accepted. Full desktop graphics and system installation media are future work.
+
 ## Run the tests
 
 Use a normal account on x86-64 Linux. The basic checks require GNU Make, GNU binutils, Python 3.10 or newer at /usr/bin/python3 and Node.js 18 or newer.
@@ -27,6 +35,8 @@ git clone https://github.com/RetroCodeRamen/syrinx.git
 cd syrinx
 make check
 ```
+
+When PyQt5 is available, the checks also exercise Setup offscreen. The live test then boots the starter, creates a second machine and verifies that it starts again in a new window.
 
 For the live headless test, install QEMU for x86 with SeaBIOS and ensure your account has KVM access. Run `make verify`. The two network-disabled guests use 64 MiB each and temporary read-only boot images. A passing run verifies input through QEMU's monitor. Graphical focus and nested virtualization are separate tests.
 

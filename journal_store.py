@@ -72,18 +72,23 @@ class JournalStore:
         if len(data) > self.limit:
             raise InvalidJournal('Oversized journal')
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(dir=self.directory, delete=False) as output:
-            temp = Path(output.name)
+        atomic_write(self.path, data)
+
+
+def atomic_write(path, data):
+    """Replace one private state file after flushing its complete contents."""
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as output:
+        temp = Path(output.name)
+        try:
+            output.write(data)
+            output.flush()
+            os.fsync(output.fileno())
+            output.close()
+            os.replace(temp, path)
+            fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
             try:
-                output.write(data)
-                output.flush()
-                os.fsync(output.fileno())
-                output.close()
-                os.replace(temp, self.path)
-                fd = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY)
-                try:
-                    os.fsync(fd)
-                finally:
-                    os.close(fd)
+                os.fsync(fd)
             finally:
-                temp.unlink(missing_ok=True)
+                os.close(fd)
+        finally:
+            temp.unlink(missing_ok=True)
