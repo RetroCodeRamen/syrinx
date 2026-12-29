@@ -123,13 +123,21 @@ class Lifecycle:
         """Record actual foreground changes between already connected consoles."""
         if self.active is not None:
             return False
-        state = self.store.load()
-        if state.pending is not None:
+        try:
+            state = self.store.load()
+            if state.pending is not None:
+                return False
+            updated = state.focus(vm)
+            if updated == state:
+                return False
+            self.store.save(updated)
+        except InvalidJournal:
+            self._setup("invalid-journal")
             return False
-        updated = state.focus(vm)
-        if updated == state:
+        except OSError:
+            self._setup("storage-error")
             return False
-        self.store.save(updated)
+        self.reason = "connected"
         return True
 
     def before_shutdown(self, inventory):

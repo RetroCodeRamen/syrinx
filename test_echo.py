@@ -4,7 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location('vm_test', ROOT/'tools'/'syrinx-vm-check.py')
@@ -27,6 +27,34 @@ class EvidenceTests(unittest.TestCase):
     def test_kvm_required(self):
         with self.assertRaisesRegex(RuntimeError, 'KVM'):
             vm.require_kvm(lambda name: {'enabled': False})
+
+    def test_live_inventory_blocks_stopped_cpu_and_missing_media(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            image = Path(tmp) / "B.img"
+            images = {"B": image}
+            self.assertFalse(vm.inventory(images, {})["B"].ready)
+            image.touch()
+            self.assertEqual(vm.inventory(images, {})["B"].state, "off")
+
+            def paused(command):
+                self.assertEqual(command, "query-status")
+                return {"running": False, "status": "paused"}
+
+            observed = vm.inventory(images, {"B": paused})
+            self.assertEqual(observed["B"].state, "unavailable")
+            store = vm.JournalStore(Path(tmp))
+            c = vm.Lifecycle(store)
+            attempt = c.select("B", vm.inventory(images, {}))
+            self.assertFalse(c.confirm(attempt, observed["B"], console_ready=True))
+            self.assertEqual(store.load().pending, "B")
+            self.assertIsNone(vm.Lifecycle(store).select("B", observed))
+            with self.assertRaises(BrokenPipeError):
+                vm.inventory(images, {"B": Mock(side_effect=BrokenPipeError)})
+
+    def test_wrong_guest_banner_cannot_confirm_restore(self):
+        with patch.object(vm, "wait_for", return_value="GUEST A"):
+            with self.assertRaisesRegex(RuntimeError, "Unexpected guest"):
+                vm.ready_screen(None, None, "B", "")
 
     def test_policy_across_fresh_processes(self):
         with tempfile.TemporaryDirectory() as temp:

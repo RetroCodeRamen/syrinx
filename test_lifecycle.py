@@ -47,6 +47,22 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(self.store.load(), Journal(("a",)))
         self.assertEqual(Lifecycle(self.store).startup({"a": OFF}).uuid, "a")
 
+    def test_focus_failure_after_confirmation_returns_to_setup(self):
+        c = self.controller
+        attempt = c.select("a", {"a": OFF})
+        self.assertTrue(c.confirm(attempt, A, console_ready=True))
+        for method in ("load", "save"):
+            with self.subTest(method=method), patch.object(self.store, method, side_effect=OSError):
+                self.assertFalse(c.focus(B))
+                self.assertEqual(c.reason, "storage-error")
+                self.assertIsNone(c.active)
+            self.assertEqual(self.store.load(), Journal(("a",)))
+        self.store.path.write_bytes(b"{broken")
+        self.assertFalse(c.focus(B))
+        self.assertEqual(c.reason, "invalid-journal")
+        self.assertEqual(self.store.path.read_bytes(), b"{broken")
+        self.assertFalse(c.focus(A))
+
     def test_timeout_and_same_id_retry(self):
         c = self.controller
         self.store.save(Journal(("a",)))

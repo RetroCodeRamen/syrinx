@@ -3,6 +3,7 @@
 import argparse
 from contextlib import ExitStack
 import json
+import multiprocessing
 import os
 from pathlib import Path
 import signal
@@ -174,40 +175,122 @@ def wait_for(call,folder,expected):
         time.sleep(.025)
     raise RuntimeError('Missing text '+repr(expected)+' in '+repr(screen.strip()[-280:]))
 
-def confirm_live(controller, request, call, folder, expected):
+def inventory(images, consoles):
+    """Only the two private test images. Never treat a stopped CPU as absent."""
+    result = {}
+    for label, image in images.items():
+        state = "off"
+        if label in consoles:
+            status = consoles[label]("query-status")
+            state = "running" if status["running"] else "unavailable"
+        result[label] = Desktop(label, state=state, ready=image.is_file())
+    return result
+
+
+def ready_screen(call, folder, label, expected):
     screen = wait_for(call, folder, expected)
-    check("GUEST " + request.uuid in screen, "Unexpected desktop after restore")
-    check(call("query-status")["running"], "Restored VM not running")
-    check(controller.confirm(request, Desktop(request.uuid), console_ready=True),
-          "Could not confirm the live console")
+    check("GUEST " + label in screen, "Unexpected guest on the console")
+    return screen
 
 
-def test(folder,images):
-    store = JournalStore(folder/"state")
+def supervise(channel, directory, initial):
+    """A fresh controller process. Only the parent owns QEMU and its QMP pipes."""
+    with channel:
+        store = JournalStore(directory)
+        controller = Lifecycle(store)
+        request = controller.startup(initial)
+        check(request is not None, "No restore attempt: " + controller.reason)
+        channel.send((request.uuid, request.action))
+        # Parent sends fresh QMP status only after verifying the text console.
+        current = channel.recv()
+        check(controller.confirm(request, current[request.uuid], console_ready=True),
+              "Restore was not confirmed")
+        check(controller.before_shutdown(current), "Shutdown snapshot failed")
+
+
+def restore(stack, folder, store, images, consoles, target, expected):
+    """Require a new process to recover the target without being told its ID."""
+    ctx = multiprocessing.get_context("spawn")
+    parent, child = ctx.Pipe()
+    with parent, child:
+        worker = ctx.Process(target=supervise,
+                             args=(child, store.directory, inventory(images, consoles)))
+        worker.start()
+        child.close()
+        try:
+            check(parent.poll(5), "Supervisor startup timed out")
+            label, action = parent.recv()
+            wanted = "reconnect" if consoles else "launch"
+            check((label, action) == (target, wanted), "Wrong restore selection")
+            check(store.load().pending == label, "Missing pre-dispatch guard")
+            if action == "launch":
+                consoles[label] = launch(stack, folder, images[label])
+            ready_screen(consoles[label], folder, label, expected)
+            check(store.load().pending == label, "Premature confirmation")
+            parent.send(inventory(images, consoles))
+            worker.join(5)
+            check(worker.exitcode == 0, "Supervisor did not confirm and snapshot")
+            check(store.load().pending is None, "Recovery guard still armed")
+            print("PASS fresh supervisor", action, label, flush=True)
+        finally:
+            if worker.is_alive():
+                worker.kill()
+            worker.join()
+            worker.close()
+
+
+def test(folder, images, target):
+    store = JournalStore(folder / ("state-" + target))
     controller = Lifecycle(store)
-    offline = {img.stem: Desktop(img.stem, state="off") for img in images}
-    check(controller.startup(offline) is None and controller.reason == "setup",
+    consoles = {}
+    check(controller.startup(inventory(images, consoles)) is None and controller.reason == "setup",
           "First boot must open Setup")
     with ExitStack() as stack:
-        consoles = [launch(stack,folder,img) for img in images]
-        for label,call in zip('AB',consoles):
-            screen=wait_for(call,folder,'')
-            check('GUEST '+label in screen,'Wrong console')
-            check(controller.focus(Desktop(label)), 'Could not record guest focus')
-            print('Booted guest',label,'Intel VMX exposed:', 'VMX Y' in screen,flush=True)
-        expected=['','']
+        for label in images:
+            request = controller.select(label, inventory(images, consoles))
+            check(request and (request.uuid, request.action) == (label, "launch"),
+                  "Setup failed to dispatch " + label)
+            check(store.load().pending == label, "Missing Setup guard")
+            consoles[label] = launch(stack, folder, images[request.uuid])
+            screen = ready_screen(consoles[label], folder, label, "")
+            if label == "B":
+                # A matching frame can survive a CPU stop. It alone cannot
+                # establish that a desktop is ready to accept input.
+                consoles[label]("stop")
+                paused = inventory(images, consoles)[label]
+                check(paused.state == "unavailable", "Missed a paused guest")
+                check(not controller.confirm(request, paused, console_ready=True),
+                      "Confirmed a stopped CPU")
+                check(store.load().pending == label, "Paused guest lost guard")
+                consoles[label]("cont")
+                screen = ready_screen(consoles[label], folder, label, "")
+                print("PASS paused guest kept pending guard", flush=True)
+            live = inventory(images, consoles)
+            check(controller.confirm(request, live[label], console_ready=True),
+                  "Setup could not confirm " + label)
+            check(store.load().pending is None, "Setup guard still armed")
+            print("Booted guest", label, "Intel VMX exposed:", "VMX Y" in screen, flush=True)
+
+        # Simulate tab selection. Route input using the recorded foreground
+        # identity and check each guest against the independent input sequence.
+        order = "AB" if target == "B" else "BA"
+        expected = dict.fromkeys(images, "")
         for turn in range(100):
-            target=turn%2
-            char='ab'[target]
-            consoles[target]('send-key',keys=[{'type':'qcode','data':char}],**{'hold-time':12})
-            expected[target]+=char
+            label = order[turn % 2]
+            current = inventory(images, consoles)
+            check(current[label].state == "running", "Foreground guest is not running")
+            if store.load().recent[0] != label:
+                check(controller.focus(current[label]), "Focus persistence failed")
+            foreground = store.load().recent[0]
+            char = label.lower()
+            consoles[foreground]("send-key", keys=[{"type": "qcode", "data": char}],
+                                 **{"hold-time": 12})
+            expected[label] += char
             time.sleep(.022)
-            for i,call in enumerate(consoles):
-                screen=wait_for(call,folder,expected[i])
-                typed=screen.split('Closing the lab discards it.')[-1].strip()
-                check(typed==expected[i],f'Input mismatch on turn {turn+1}, console {i}')
-        print('PASS 100 alternating QMP key deliveries, both consoles checked after each')
-        for label,call in zip('AB',consoles):
+            for key, call in consoles.items():
+                ready_screen(call, folder, key, expected[key])
+        print("PASS 100 alternating QMP key deliveries, both consoles checked after each")
+        for label, call in consoles.items():
             frame=folder/(label+'.ppm')
             call('screendump',filename=str(frame))
             with frame.open('rb') as f:
@@ -216,30 +299,16 @@ def test(folder,images):
                 check(width>0 and height>0 and frame.stat().st_size>=width*height*3,'Short frame')
             check(call('query-status')['running'],'Guest stopped early')
             print(label,'frame',width,height,'running',flush=True)
-        # Simulate the foreground choice with both real guests still running.
-        # The last QMP key went to B. Select A independently of key routing.
-        running = {key: Desktop(key) for key in offline}
-        check(controller.focus(running["A"]), "Could not select A")
-        resumed = Lifecycle(store)
-        request = resumed.startup(running)
-        check(request and (request.uuid, request.action) == ("A", "reconnect"),
-              "A running guest must be reconnected")
-        confirm_live(resumed, request, consoles[0], folder, expected[0])
-        check(resumed.before_shutdown(running), "Shutdown snapshot failed")
-    print('Both guest processes reaped')
-
-    # Restart only the selected guest from its disposable floppy.
-    cold = Lifecycle(JournalStore(folder/"state"))
-    request = cold.startup(offline)
-    check(request and (request.uuid, request.action) == ("A", "launch"),
-          "Cold restart selected the wrong guest")
-    check(store.load().pending == "A", "Missing pre-launch recovery guard")
+        # Drop the controller without a shutdown snapshot. A replacement
+        # must reconnect to the still-running guest and retain its text.
+        del controller
+        restore(stack, folder, store, images, consoles, target, expected[target])
+    print("Both guest processes reaped")
     with ExitStack() as stack:
-        image = next(img for img in images if img.stem == request.uuid)
-        call = launch(stack, folder, image)
-        confirm_live(cold, request, call, folder, "")
-        check(store.load().pending is None, "Recovery guard still armed")
-    print("PASS simulated focus, live KVM reconnect check and cold boot of A")
+        cold = {}
+        restore(stack, folder, store, images, cold, target, "")
+        check(list(cold) == [target], "Expected exactly one cold boot")
+    print("PASS simulated focus, QMP reconnect decision and cold KVM boot of", target)
 
 
 def interrupted(*_):
@@ -259,10 +328,11 @@ def main():
             print(driver,'nested flag',path.read_text().strip(),flush=True)
     with tempfile.TemporaryDirectory(prefix='syrinx-test-',dir='/tmp') as location:
         folder=Path(location)
-        images=[build(folder,side) for side in 'AB']
+        images = {side: build(folder, side) for side in "AB"}
         print('Both images built',flush=True)
         if not args.build_only:
-            test(folder,images)
+            for target in "BA":
+                test(folder, images, target)
     signal.alarm(0)
     print('Temporary folder removed',not folder.exists())
 

@@ -10,11 +10,14 @@ const test=new Function('document','window','setInterval','assert',js+`
 assert.match($('desktop').innerHTML,/FIRST BOOT/);
 reboot();assert.equal(setup,true);
 pair();assert.equal(vm().name,'Linux');
-openApp('note');write('test <&>');activate(1);openApp('note');
+openApp('note');
+// Inline HTML handlers see document.write before a global named write.
+assert.ok($('desktop').innerHTML.includes('oninput="updateNoteText(this.value)"'));
+updateNoteText('test <&>');activate(1);openApp('note');
 assert.match($('desktop').innerHTML,/test &lt;&amp;&gt;/);
-vm().access='Read only';write('rejected');assert.equal(shared,'test <&>');
+vm().access='Read only';updateNoteText('rejected');assert.equal(shared,'test <&>');
 vm().access='Off';render();assert.doesNotMatch($('desktop').innerHTML,/test &lt;/);
-vm().access='Edit';openApp('local');write('private');activate(0);openApp('local');assert.equal(vm().private,'');
+vm().access='Edit';openApp('local');updateNoteText('private');activate(0);openApp('local');assert.equal(vm().private,'');
 activate(1);home();reboot();assert.equal(current,1);assert.equal(machines[0].paused,true);
 activate(0);pause();pause();reboot();assert.equal(current,1);
 pause();reboot();assert.equal(setup,true);

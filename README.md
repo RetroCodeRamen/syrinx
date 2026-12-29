@@ -15,7 +15,7 @@ Open [index.html](index.html) from a local checkout in your browser and choose *
 | Component | What it demonstrates |
 | --- | --- |
 | [Lifecycle controller](lifecycle.py) and [journal](journal_store.py) | Remember the focused desktop, exclude services and recover to Setup after an interrupted launch. Retry reconnects if the guest is already running. |
-| [Two-guest test](tools/syrinx-vm-check.py) | Boot two small BIOS guests, route 100 key events through QEMU and verify both screens. Check the reconnect decision, then cold-boot the selected guest again. |
+| [Two-guest test](tools/syrinx-vm-check.py) | Run two 100-key sequences on small BIOS guests, checking both screens after every key. Fresh supervisors recover the last selected guest, first B and then A, for both reconnect and cold start. |
 | [Native console experiment](lab/) | A GTK and SPICE implementation for testing tab focus. Graphical switching still needs live validation. |
 
 ## Run the tests
