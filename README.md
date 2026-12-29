@@ -1,0 +1,42 @@
+<p align="center"><img src="assets/syrinx.png" width="300" alt="SYRINX Desktop Hypervisor"></p>
+
+# SYRINX
+
+**Switch operating systems like browser tabs.** SYRINX is an experimental desktop hypervisor from Retro Code Ramen. The goal is a lightweight Linux/KVM host that starts your last active desktop and keeps other virtual machines running as you switch between them.
+
+**Current stage** · Early development. There is a clickable interface prototype and a working two-guest KVM lab. A bootable host image is still in development.
+
+## Try the desktop concept
+
+Open [the prototype](prototype/SYRINX.html) from a local checkout in your browser. Select **Try Linux and Windows together**, edit Handoff.txt in one tab, and open it in the other. Pause a machine or use the restart control to explore startup behavior. The browser demo simulates both desktops and the shared storage. Reloading clears it.
+
+## What works today
+
+| Component | What it demonstrates |
+| --- | --- |
+| [Startup policy](boot.py) and [journal](journal_store.py) | Remember the focused desktop, exclude services and recover to Setup after an interrupted launch. |
+| [Two-guest test](tools/syrinx-vm-check.py) | Boot two small BIOS guests, route 100 key events through QEMU and verify both screens. |
+| [Native console experiment](lab/) | A GTK and SPICE implementation for testing tab focus. Graphical switching still needs live validation. |
+
+## Run the tests
+
+Use a normal account on x86-64 Linux. The basic checks require GNU Make, GNU binutils, Python 3.10 or newer at /usr/bin/python3 and Node.js 18 or newer.
+
+```sh
+git clone https://github.com/RetroCodeRamen/syrinx.git
+cd syrinx
+make check
+```
+
+For the live headless test, install QEMU for x86 with SeaBIOS and ensure your account has KVM access. Run `make verify`. The two network-disabled guests use 64 MiB each and temporary read-only boot images. A passing run verifies input through QEMU's monitor. Graphical focus and nested virtualization are separate tests.
+
+To experiment with native tabs, use a graphical session with GTK 3, PyGObject, QEMU SPICE support and the SPICE GTK and GLib introspection bindings. Run `make -C lab run`. Type in guest A, press F9, type in B, then return with F8. Exiting discards both test guests.
+
+## Goals
+
+- Start in Setup with a prebuilt image or a new virtual machine.
+- Switch between Linux and Windows with predictable keyboard, pointer and audio focus.
+- Offer a private virtual NAS with per-machine access.
+- Support dedicated GPU passthrough on compatible hardware. Investigate GPU partitioning where supported.
+
+See the [development roadmap](ROADMAP.md) for milestones and remaining tests. Use [GitHub Issues](https://github.com/RetroCodeRamen/syrinx/issues) for reproducible bugs and feature requests. Keep personal files, credentials and disk images out of reports.

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SYRINX · Desktop concept</title>
+<style>[hidden]{display:none!important}
+*{box-sizing:border-box}body{margin:0;background:#141722;color:#eef0fa;font:14px system-ui,sans-serif;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+button,select,input,textarea{color:inherit;font:inherit}button{border:0;background:none;display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:9px 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
+button:hover{background:#8593b027}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #45b8dc}svg{width:19px;height:19px;flex:none;vertical-align:middle}header,#tabs,.actions,.brand,.line,.status,.panel,.dock,.title,.row{display:flex;align-items:center;gap:10px}header{padding:0 16px;height:58px;gap:16px;background:#141722;flex:none}.brand{font-size:19px;letter-spacing:-.7px;font-weight:650;gap:7px}.brand svg{width:30px;height:30px;color:#91f1cf}
+#tabs{height:100%;overflow:auto;scrollbar-width:none;gap:3px;min-width:0;align-items:end;padding-top:8px}
+.tab{height:100%;font-weight:500;min-width:142px;max-width:210px;justify-content:start;padding:0 16px;border-radius:12px 12px 0 0;color:#bdc2d3;flex:none}.tab span{overflow:hidden;text-overflow:ellipsis}.tab.on{background:#303646;color:white;box-shadow:inset 0 3px #91f1cf}.tab i,.live{width:7px;height:7px;border-radius:20px;background:#85e6c2;flex:none}.tab i{margin-left:auto}.tab i.stop{background:#ffbb65}.actions{margin-left:auto;gap:2px}.actions button{font-size:13px}.new{margin-left:-12px}.demo{color:#aeb6ca;font-size:11px;font-weight:650;letter-spacing:1.5px;border:1px solid #414655;padding:4px 8px;border-radius:5px}
+main{flex:1;position:relative;min-height:0;background:linear-gradient(#413677,#ed9e86);isolation:isolate;overflow:hidden}#scene{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.panel{justify-content:space-between;padding:0 20px;height:31px;background:#151321ee;font-size:12px;font-weight:600}.panel span:last-child{display:flex;align-items:center;gap:13px}.panel svg{width:15px;height:15px}
+.window{position:absolute;left:10%;top:46%;transform:translateY(-50%);width:min(655px,65%);height:min(414px,68%);background:#fcfcfe;color:#292b39;box-shadow:0 30px 85px #13092461,0 2px 9px #17072b33;border-radius:14px;overflow:hidden;display:flex;flex-direction:column}.windows .window{left:50%;transform:translate(-50%,-50%);border-radius:9px;background:#f6f9ff}
+.title{background:#f0eff5;padding:9px 14px;min-height:50px;font-size:13px;border-bottom:1px solid #15142910}.title button{margin-left:auto;width:26px;height:26px;background:#1112260b;border-radius:50%}.title button:hover{background:#f7a39d}.title span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.title svg{width:17px;height:17px}.windows .title{background:#e8eef9}.windows .title button{border-radius:3px}
+.inside{display:flex;flex:1;min-height:0}aside{background:#f3f3f8;padding:13px 10px;width:164px;flex:none;overflow:auto}aside button{width:100%;justify-content:start;font-size:13px;padding:10px 9px}aside .chosen{background:#dcdff5;color:#3d4387;font-weight:600}aside small{font-size:10px;font-weight:700;letter-spacing:1px;display:block;margin:18px 8px 7px;color:#75758b}
+.files{flex:1;min-width:0;display:flex;flex-direction:column;padding:22px 24px 16px;overflow:auto}.files strong{font-size:18px;letter-spacing:-.5px}.files small{color:#697081}.files .row{justify-content:space-between;flex-wrap:wrap}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:8px;margin:12px 0}.tiles button{flex-direction:column;gap:5px;font-size:12px;min-width:0}.tiles svg{width:54px;height:52px}.tiles span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.tip{font-size:12px;line-height:1.6;color:#565e77;margin-top:auto;padding-top:10px}.tip b{color:#323650}
+.dock{position:absolute;left:50%;bottom:19px;transform:translateX(-50%);padding:8px;gap:6px;background:#151326b8;border:1px solid #ffffff32;backdrop-filter:blur(22px);border-radius:21px}.dock button{padding:4px;border-radius:13px;position:relative}.dock svg{width:42px;height:42px}.dock .open:after{content:"";width:5px;height:3px;background:#fff;position:absolute;bottom:-3px;border-radius:9px}.windows .dock{width:100%;justify-content:center;bottom:0;background:#edf5ffcf;border-radius:0;padding:4px}.windows .dock svg{width:33px;height:33px}.windows .open:after{background:#2e69d6;bottom:0}
+.status{height:32px;padding:0 17px;color:#c6c9db;gap:14px;font-size:12px}.status span:last-child{margin-left:auto}.status b{font-weight:500;color:#96e6ce}.status button{font-size:12px;padding:4px 5px}.status svg{height:15px;width:15px}
+textarea{padding:18px 24px;flex:1;resize:none;outline:none;border:0;background:transparent;font:15px/1.7 ui-monospace,monospace}.notefoot{padding:10px 20px;color:#707383;font-size:12px;border-top:1px solid #ddd}.terminal{background:#171523f7;color:#ece8ff;flex:1;overflow:auto;padding:17px;font:14px/1.65 monospace}.terminal pre{white-space:pre-wrap;margin:0}.terminal input{background:none;outline:0;border:none;width:100%;min-width:0}.terminal b{color:#9bf4cf}
+dialog{border:1px solid #464b5d;border-radius:20px;padding:23px;width:min(440px,94%);background:#212535;color:#f6f7fb;box-shadow:0 22px 80px #0809166e}dialog::backdrop{background:#090e1e73;backdrop-filter:blur(6px)}h2{font-size:21px;letter-spacing:-.6px;margin:0}dialog .row{justify-content:space-between}dialog p,.pause p{color:#bfc7d9;font-size:14px;line-height:1.6}dialog input,select{display:block;padding:10px;border-radius:8px;background:#131824;border:1px solid #454b60;max-width:100%}dialog label{display:block;margin:15px 0;font-size:13px}dialog label>*{margin-top:6px;width:100%}dialog .rule{padding:12px 0;border-top:1px solid #ffffff1a}.rule span{max-width:50%;overflow-wrap:anywhere}.primary{background:#94eacb;color:#142a2b;font-weight:650;margin-top:10px}.primary:hover{background:#a5f7db}.pause{height:100%;display:grid;place-content:center;text-align:center;background:#14182bae;backdrop-filter:blur(18px);padding:20px}
+@media(max-width:900px){.actions span,.brand span,.status .keys{display:none}header{gap:8px;padding:0 9px}.new{margin:0}.actions button{padding:8px}.tab{min-width:120px;padding:0 10px}.window{width:77%;left:6%}}
+@media(max-width:630px){header{height:52px;gap:2px;padding:0 5px}.brand svg{width:23px}.brand{margin-right:5px}.tab{font-size:12px;min-width:0;width:auto;max-width:127px;gap:6px;padding:0 8px}.tab i{display:none}header button{padding:8px}.actions button{padding:6px}.demo{display:none}.window{width:94%;left:3%;height:min(444px,68%);top:47%}aside{width:49px;padding:10px 5px}aside button{overflow:hidden;gap:19px}aside small{font-size:0;margin-top:9px}.files{padding:16px}.tiles{grid-template-columns:repeat(2,1fr)}.tiles svg{width:45px;height:42px}.status{font-size:11px;gap:6px;padding:0 7px}.status span:last-child{margin-left:auto}.panel{padding:0 10px}.dock svg{width:36px;height:36px}.title{min-height:43px;padding:6px 12px}.status .mem{display:none}.status .mark{display:inline}}
+@media(max-height:540px){.panel,.dock:not(.windows .dock){display:none}.window{top:50%;height:90%}.windows .window{height:74%;top:43%}.dock{display:flex!important;left:auto;right:5px;flex-direction:column;transform:none;bottom:8px}.windows .dock{left:50%;right:auto;transform:translateX(-50%);flex-direction:row}.dock svg{width:25px;height:25px}.window{width:80%;left:4%}}
+
+.setup{height:100%;position:absolute;inset:0;overflow:auto;display:flex;padding:30px 6%;background:linear-gradient(90deg,#101326ad,transparent 80%)}
+.welcome{width:min(520px,100%);margin:auto auto auto 0;background:#141725ee;padding:clamp(21px,3vw,40px);border:1px solid #ffffff24;border-radius:23px;box-shadow:0 30px 65px #170e324a;backdrop-filter:blur(22px)}
+.eyebrow{color:#93e8c7;font-size:11px;font-weight:750;letter-spacing:2px}.welcome h1{font-size:clamp(27px,3vw,38px);line-height:1.1;letter-spacing:-1.2px;margin:13px 0}.welcome p{color:#bdc4d7;line-height:1.55;margin:0 0 22px}
+.welcome button,.sample{display:flex;justify-content:flex-start;gap:15px;padding:17px;width:100%;text-align:left;white-space:normal;border:1px solid #ffffff24;background:#ffffff09;margin:10px 0;border-radius:13px}
+.welcome button:hover,.sample:hover{background:#ffffff19;border-color:#98f1cc}.welcome svg,.sample svg{width:26px;height:26px;color:#9af0cf}
+.welcome small,.sample small{display:block;opacity:.78;margin-top:4px;line-height:1.4}.welcome button.quick{background:#92e8c8;color:#0d302b;border:0;justify-content:center;font-weight:660;padding:13px;margin:20px 0 0}
+.brand{padding:2px}.actions button{padding:7px}.welcome button:focus-visible{outline-offset:2px}
+@media(max-width:630px){.setup{padding:16px}.actions{gap:0}.actions button{padding:6px}.welcome p{font-size:13px;margin-bottom:12px}.welcome button{padding:13px}.tab{max-width:113px}}
+.brand .bird{display:block;width:35px;height:25px;overflow:hidden;position:relative;flex:none}.bird img{position:absolute;width:50px;top:-9px;left:-7.5px}.brand{letter-spacing:.05em;color:#fff1dd}.tab.on{box-shadow:inset 0 3px #ffae21}.eyebrow{color:#ffbb4a}
+</style>
+<header><button class="brand" onclick="home()" aria-label="Setup" title="Setup"><span class="bird" aria-hidden="true"><img src="../assets/syrinx.png" alt=""></span><span>SYRINX</span></button><nav id="tabs" aria-label="Machines"></nav><button class="new" title="Add a machine" aria-label="Add a machine" onclick="add()"></button><div class="actions" id="actions"></div><span class="demo">DEMO</span></header>
+<main><canvas id="scene"></canvas><div id="desktop"></div></main><footer class="status"></footer>
+<dialog id="modal" aria-labelledby="caption"></dialog>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const icons={
+linux:'<circle cx="12" cy="12" r="10" fill="#ef7342" stroke="none"/><circle cx="12" cy="12" r="5.3" stroke="white"/><path d="M6 12h.1m9-5h.1m0 10h.1" stroke="white" stroke-width="3.6"/>',
+win:'<path d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z" stroke="none" fill="#329cfb"/>',
+plus:'<path d="M4 12h16M12 4v16"/>',close:'<path d="M6 6l12 12M18 6L6 18"/>',
+share:'<rect x="2" y="4" width="20" height="7" rx="2"/><rect x="2" y="13" width="20" height="7" rx="2"/><path d="M6 7.5h1M6 16.5h1"/>',
+controls:'<path d="M3 6h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="6" r="2.5"/><circle cx="15" cy="17" r="2.5"/>',
+home:'<path d="m3 10 9-8 9 8v10H3zM10 20v-6h4v6"/>',
+folder:'<path d="M2 5q0-1 1-1h6l2 2h10q1 0 1 2v11H2z"/>',
+files:'<path d="M1 6q0-2 2-2h6l2 2h10q2 0 2 2v10q0 2-2 2H3q-2 0-2-2" stroke="none" fill="#cf7837"/><rect x="2" y="7" width="20" height="8" rx="1" fill="#fff0c9" stroke="none"/><rect x="1" y="8.5" width="22" height="12" rx="2" fill="#ffbf56" stroke="none"/>',
+note:'<rect x="4" y="2" width="16" height="20" rx="2.5" fill="#fff" stroke="#cad3e1" stroke-width=".6"/><path d="M4 6V4q0-2 2-2h12q2 0 2 2v2" stroke="none" fill="#55a6ee"/><path d="M8 10h8m-8 3h8m-8 3h5" stroke="#8292ae" stroke-width="1"/>',
+term:'<rect x="1" y="3" width="22" height="18" rx="4" fill="#1b1a28" stroke="#85869e" stroke-width=".7"/><path d="m6 9 3 3-3 3m6 0h5" stroke="#9af1cb"/>',
+wifi:'<path d="M2 8q10-9 20 0M5 12q7-6 14 0m-11 4q4-4 8 0m-4 4h.1"/>',
+sound:'<path d="M3 9h4l5-4v14l-5-4H3zm13-1q4 4 0 8m3-11q6 7 0 14"/>',
+chip:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 1v3m6-3v3M1 9h3m-3 6h3m16-6h3m-3 6h3M9 20v3m6-3v3M9 9h6v6H9z"/>'
+};
+const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">'+icons[k]+'</svg>';
+function esc(x){return String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')}
+function guest(name,win,access){return {name,win,access,app:'files',path:'Shared',paused:false,ram:win?8:4,private:'',log:'Type help for demo commands.\n',draft:''}}
+let setup=true, historyList=[], machines=[];
+let current=0, shared='A note from Linux\n\nEdit this text and open the same note in the other tab.\n',nas=true;
+const vm=()=>machines[current], canRead=()=>nas&&vm().access!=='Off';
+const modal=$('modal');
+document.querySelector('.new').innerHTML=icon('plus');
+$('actions').innerHTML='<button title="Shared storage" aria-label="Shared storage" onclick="shares()">'+icon('share')+'<span>Storage</span></button><button title="Machine settings" aria-label="Machine settings" onclick="settings()">'+icon('controls')+'<span>Machine</span></button>';
+function activate(i){if(!machines[i])return;setup=false;current=i;if(!vm().paused)historyList=[i,...historyList.filter(n=>n!==i)];render();document.querySelector('.on').scrollIntoView({block:'nearest',inline:'nearest'})}
+function openApp(app,path){vm().app=app;if(path)vm().path=path;render()}
+function write(text){if(vm().app==='local')vm().private=text;else if(canRead()&&vm().access==='Edit')shared=text}
+function home(){setup=true;render()}
+function reboot(){let last=historyList.find(i=>!machines[i].paused);machines.forEach((m,i)=>m.paused=i!==last);if(last===undefined)home();else activate(last)}
+function confirmBoot(){pop('Simulate a restart','<p>Only the most recently used running desktop starts again. The others stay paused. If none are running you return to Setup.</p><p>The demo keeps your sample notes in memory until you reload the page.</p><button class="primary" onclick="modal.close();reboot()">Restart demo</button>')}
+function samples(){if(machines.length>=6)return add();pop('Choose a prebuilt image','<p>Sample desktops only. No operating systems are downloaded or installed.</p>'+['Linux desktop','Windows 11','Linux · restored copy'].map((n,i)=>'<button class="sample" onclick="sample('+i+')">'+icon(i===1?'win':'linux')+'<b>'+n+'</b></button>').join(''))}
+function sample(i){let m=guest(['Linux','Windows 11','Linux'][i],i===1,'Off');m.path='Home';machines.push(m);modal.close();activate(machines.length-1)}
+function pair(){machines.push(guest('Linux',false,'Edit'),guest('Windows 11',true,'Edit'));historyList=[1];activate(0)}
+function render(){
+ let v=vm(),w=v?.win;
+ $('tabs').innerHTML=machines.map((m,i)=>'<button aria-pressed="'+(!setup&&i===current)+'" class="tab '+(!setup&&i===current?'on':'')+'" onclick="activate('+i+')">'+icon(m.win?'win':'linux')+'<span>'+esc(m.name)+'</span><i class="'+(m.paused?'stop':'')+'"></i></button>').join('');
+ let desk=$('desktop');desk.className=!setup&&w?'windows':'';
+ let actions=$('actions');actions.querySelector('[title="Machine settings"]').hidden=setup;
+ if(!$('reboot'))actions.insertAdjacentHTML('beforeend','<button id="reboot" title="Restart demo" aria-label="Restart demo" onclick="confirmBoot()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg></button>');
+ if(setup){
+ $('tabs').insertAdjacentHTML('afterbegin','<button class="tab on" aria-pressed="true" onclick="home()">'+icon('controls')+'Setup</button>');
+ desk.innerHTML='<div class="setup"><div class="welcome"><div class="eyebrow">'+(machines.length?'HOST SETUP':'FIRST BOOT')+' &nbsp; / &nbsp; INTERACTIVE DEMO</div><h1>'+(machines.length?'Add a desktop':'Welcome to SYRINX')+'</h1><p>'+(machines.length?'Choose a starting point or switch back to an open tab.':'Choose your first desktop. On the next boot, SYRINX opens the last running desktop you used.')+'</p><button onclick="samples()">'+icon('files')+'<div><b>Run a prebuilt image</b><small>Start from a ready-to-use desktop or a restored copy.</small></div></button><button onclick="add()">'+icon('plus')+'<div><b>Create a virtual machine</b><small>Choose an operating system, name and memory.</small></div></button>'+(machines.length?'':'<button class="quick" onclick="pair()">Try Linux and Windows together &nbsp; →</button>')+'</div></div>';
+ document.querySelector('footer').innerHTML='<b>Simulation only</b><span>No host changes · Reload to reset</span>';paint();return}
+
+ let tag=w?'File Explorer':'Files',file=v.app==='files',term=v.app==='term',local=v.app==='local',read=canRead(),at=v.path;
+ let title=file?tag+'   /   '+at:term?(w?'PowerShell':'Terminal'):local?'Personal.txt':'Handoff.txt';
+ let items=at==='Shared'?(read?[['Projects','files'],['Media','files'],['Backups','files'],['Handoff.txt','note']]:[]):at==='Home'?[['Personal.txt','note']]:[];
+ let content='<div class="inside"><aside>'+['Home','Shared'].map((p,i)=>(i?'<small>NETWORK</small>':'')+'<button title="'+p+'" class="'+(p===at?'chosen':'')+'" onclick="openApp(\'files\',\''+p+'\')">'+icon(i?'share':'home')+p+'</button>').join('')+'</aside><section class="files"><div class="row"><strong>'+at+'</strong><small>'+(at==='Home'?'Private':!read?'Disconnected':w?'S:  ·  SMB':'/mnt/shared  ·  SMB')+'</small></div><div class="tiles">'+items.map(([p,k])=>'<button onclick="openApp(\''+(k==='files'?'files':p==='Personal.txt'?'local':'note')+'\',\''+(k==='files'?p:at)+'\')">'+icon(k)+'<span>'+p+'</span></button>').join('')+'</div><div class="tip">'+(at==='Home'?'This note stays in '+esc(v.name)+'.':!read?'This share is unavailable. Check Storage in the host bar.':at==='Shared'?'<b>Try it</b> · Open Handoff.txt, type a line, then switch tabs and open it there.':'Empty folder. Select Shared to go back.')+'</div></section></div>';
+ if(term)content='<div class="terminal"><pre id="log">'+esc(v.log)+'</pre><form class="line" onsubmit="command(event)"><b>'+(w?'PS C:&gt;':'user@guest:~$')+'</b><input aria-label="Simulated command" id="cmd" autocomplete="off" oninput="vm().draft=this.value" value="'+esc(v.draft)+'"></form></div>';
+ else if(!file)content='<textarea placeholder="Type here…" aria-label="Note" oninput="write(this.value)" '+(!local&&(!read||v.access!=='Edit')?'readonly':'')+'>'+esc(local?v.private:read?shared:'Share disconnected')+'</textarea><div class="notefoot">'+(local?'Private':!read?'Unavailable':v.access==='Edit'?'Shared · Changes appear in both tabs':'Shared · Read only')+'   /   Demo resets on reload</div>';
+ desk.innerHTML=v.paused?'<div class="pause" style="position:absolute;inset:0"><h2>'+esc(v.name)+' is paused</h2><p>The other desktops are still available.</p><button class="primary" onclick="pause()">Resume</button></div>':
+ (w?'':'<div class="panel"><strong>Activities</strong><span id="clock"></span><span>'+icon('wifi')+icon('sound')+'</span></div>')+
+ (v.app?'<div class="window"><div class="title">'+icon(file?'folder':term?'term':'note')+'<span>'+esc(title)+'</span><button title="Close window" aria-label="Close window" onclick="openApp(\'\')">'+icon('close')+'</button></div>'+content+'</div>':'')+
+ '<div class="dock">'+(w?icon('win'):'')+[['files',tag],['term',w?'PowerShell':'Terminal'],['note','Shared note']].map(([k,n])=>'<button class="'+(v.app===k?'open':'')+'" title="'+n+'" aria-label="'+n+'" onclick="openApp(\''+k+'\')">'+icon(k)+'</button>').join('')+'</div>';
+ document.querySelector('footer').innerHTML='<b>Demo · '+machines.filter(m=>!m.paused).length+' running</b><span class="mem">'+v.ram+' GB RAM</span><button onclick="settings()">'+icon('chip')+'Virtual display</button><span class="keys">F8 / F9 to switch</span><span>'+(read?'Shared · '+v.access:'Share offline')+'</span>';
+ clock();paint();if($('cmd')){$('cmd').focus();$('cmd').scrollIntoView({block:'nearest'})}
+}
+function command(e){e.preventDefault();let v=vm(),s=v.draft.trim();v.log=s==='clear'?'':v.log+'> '+s+'\n'+({help:'hostname · cat Handoff.txt · clear',hostname:v.name,'cat Handoff.txt':canRead()?shared:'Share unavailable'}[s]||'Demo only. Type help.')+'\n';v.draft='';render()}
+function clock(){if($('clock'))$('clock').textContent=new Date().toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}
+setInterval(clock,10000);
+function pop(title,html){modal.innerHTML='<div class="row"><h2 id="caption">'+title+'</h2><button aria-label="Close" onclick="modal.close()">'+icon('close')+'</button></div>'+html;modal.showModal()}
+function shares(){pop('Shared storage','<p>One simulated NAS for all desktops. Access applies to this session only. Use sample text.</p><label>Shared · SMB<select id="power"><option '+(nas?'selected':'')+'>Online</option><option '+(!nas?'selected':'')+'>Offline</option></select></label>'+machines.map((m,i)=>'<div class="row rule"><span>'+esc(m.name)+'</span><select aria-label="Access for '+esc(m.name)+'" id="perm'+i+'">'+['Edit','Read only','Off'].map(s=>'<option '+(m.access===s?'selected':'')+'>'+s+'</option>').join('')+'</select></div>').join('')+'<button class="primary" onclick="applyShares()">Apply access</button>')}
+function applyShares(){nas=$('power').value==='Online';machines.forEach((m,i)=>m.access=$('perm'+i).value);modal.close();render()}
+function pause(){vm().paused=!vm().paused;modal.close();activate(current)}
+function settings(){pop(esc(vm().name),'<p>Simulated machine settings. No physical devices are attached.</p><div class="row rule">Memory <b>'+vm().ram+' GB</b></div><div class="row rule">Graphics <b>Virtual display</b></div><div class="row rule">Physical GPU <b>Reserved for host</b></div><p>Dedicated and partitioned GPU modes need a hardware check. Changing tabs leaves device assignments alone.</p><button class="primary" onclick="pause()">'+(vm().paused?'Resume':'Pause')+' this machine</button>')}
+function add(){if(machines.length>=6)return pop('Demo limit','<p>Six simulated tabs are open. Reload to reset the demo.</p>');pop('New machine','<p>Create a simulated desktop. Its storage is private until you grant access.</p><form onsubmit="create(event)"><label>Operating system<select id="system"><option>Linux</option><option>Windows</option></select></label><label>Name<input required maxlength="22" id="name" value="Lab '+(machines.length+1)+'"></label><label>Memory<select id="ram"><option>4 GB</option><option>8 GB</option><option>16 GB</option></select></label><button class="primary">Open tab</button></form>')}
+function create(e){e.preventDefault();let m=guest($('name').value.trim()||'Lab',$('system').value==='Windows','Off');m.ram=parseInt($('ram').value);m.path='Home';machines.push(m);modal.close();activate(machines.length-1)}
+document.addEventListener('keydown',e=>{if(modal.open||!['F8','F9'].includes(e.key))return;e.preventDefault();activate(e.key==='F8'?0:1)});
+function paint(){
+ const c=$('scene'),w=c.width=1440,h=c.height=920,g=c.getContext('2d');
+ const gradient=(a,b,colors)=>{let hue=g.createLinearGradient(0,a,0,b);colors.forEach((v,i)=>hue.addColorStop(i/(colors.length-1),v));return hue};
+ if(!setup&&vm().win){
+ g.fillStyle=gradient(0,h,['#94e9fd','#3e91f8','#111959']);g.fillRect(0,0,w,h);
+ for(let i=0;i<12;i++){g.beginPath();g.moveTo(-20,220+i*53);g.bezierCurveTo(610,1440,720,10+i*90,1480,-130+i*67);g.lineTo(1480,930);g.lineTo(-20,930);g.closePath();g.fillStyle=gradient(i*74-90,i*74+360,['#b5faff','#368dff','#1734ad','#10155a']);g.fill()}return}
+ let seed=2035;const random=()=>((seed=seed*16807%2147483647)-1)/2147483646;
+ g.fillStyle=gradient(0,660,['#303664','#745b9b','#d98199','#feb18a','#ffcf8e']);g.fillRect(0,0,w,h);
+ for(let i=0;i<170;i++){g.fillStyle='rgba(255,245,224,'+random()*.72+')';g.fillRect(random()*w,random()*290,1.6,1.6)}
+ let sun=g.createRadialGradient(1115,337,60,1115,337,318);sun.addColorStop(0,'#ffda83b0');sun.addColorStop(1,'#ff925900');g.fillStyle=sun;g.fillRect(0,0,w,h);
+ g.fillStyle='#ffdf9e';g.beginPath();g.arc(1115,337,90,0,Math.PI*2);g.fill();
+ for(let i=0;i<42;i++){g.fillStyle='rgba(255,220,179,'+random()*.24+')';g.beginPath();g.ellipse(random()*w,230+random()*205,random()*160+20,random()*3.3,0,0,Math.PI*2);g.fill()}
+ for(let i=0;i<6;i++){let x=925+random()*100,y=200+random()*60;g.beginPath();g.moveTo(x-9,y-3);g.quadraticCurveTo(x-3,y-4,x,y);g.quadraticCurveTo(x+3,y-6,x+9,y-6);g.strokeStyle='#502f50';g.lineWidth=1.7;g.stroke()}
+ const ridge=(i,x)=>[440,505,591,674,815,943][i]-Math.abs(x-880)*[.22,.15,.17,.24,.31,.25][i]+Math.sin(i*18+x/113)*49+Math.sin(x/44+i*8)*14+Math.cos(x/16+i)*7;
+ ['#ae627e','#855681','#624b80','#413964','#25294d','#13192f'].forEach((color,i)=>{
+ g.beginPath();g.moveTo(0,h);for(let x=0;x<=w;x+=3)g.lineTo(x,ridge(i,x)+random()*7);g.lineTo(w,h);g.closePath();g.fillStyle=color;g.fill();
+ if(i>=2)for(let x=-14;x<w+50;x+=random()*(i-1)*6+2){
+ let y=ridge(i,x)+13,t=(.24+random()*.76)*[0,0,36,66,124,244][i];g.beginPath();g.moveTo(x,y-t);
+ for(const s of [-1,1]){g.moveTo(x,y-t);for(let j=1;j<=9;j++){let base=y-t+j*t/9,b=s*t*(.026+.009*j)*(.8+random()*.4);g.lineTo(x+b,base);g.lineTo(x+b*.37,base-t*.04)}g.lineTo(x,y+15);g.closePath()}g.fill()
+ }})
+}
+window.addEventListener('resize',paint);render()
+</script>
+</html>
