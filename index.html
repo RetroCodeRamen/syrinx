@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Explore the SYRINX desktop hypervisor prototype, a tabbed workspace for Linux and Windows.">
+<title>SYRINX · Desktop Hypervisor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101116;color:#f5f2eb;font:16px/1.55 system-ui,sans-serif}nav,main,footer{width:min(1150px,90%);margin:auto}nav,footer,.links{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}nav{padding:25px 0;border-bottom:1px solid #ffffff25}nav strong{font-size:14px;letter-spacing:.14em}a{color:inherit;text-underline-offset:.3em}nav a,footer a{font-size:14px;text-decoration:none}a:hover{color:#ffb123}a:focus-visible{outline:3px solid #ffb123;outline-offset:5px}.hero{display:grid;grid-template-columns:1.2fr 1fr;align-items:center;padding:clamp(36px,7vw,105px) 0;gap:4%}.marker{font-size:12px;font-weight:750;letter-spacing:.14em;color:#ffc45c;text-transform:uppercase}h1{font-size:clamp(45px,6.1vw,84px);line-height:1.03;letter-spacing:-.062em;margin:.35em 0}h1 span{color:#ffb123}p{color:#bdbec7;max-width:49ch}.hero p{font-size:18px}.brand{display:block;width:100%;max-width:540px;margin:auto;mix-blend-mode:lighten}.links{justify-content:flex-start;margin:28px 0 13px;gap:24px}.links a{font-size:15px;font-weight:650}.cta{display:inline-flex;align-items:center;gap:14px;border-radius:8px;padding:13px 18px;background:#ffb123;color:#151419;text-decoration:none}.cta:hover{background:#ffd080;color:#111}small{color:#a8a9b5}.status{border-top:1px solid #ffffff25;padding:36px 0 45px}h2{font-size:27px;margin:0 0 22px;letter-spacing:-.035em}.columns{display:grid;grid-template-columns:repeat(3,1fr);gap:4%}h3{font-size:18px;margin:8px 0}.columns p{margin:.5em 0}.columns article{border-left:2px solid #e56731;padding-left:20px}footer{border-top:1px solid #ffffff25;padding:22px 0 35px;color:#bdbec7;font-size:14px}
+@media(max-width:750px){.hero,.columns{display:flex;flex-direction:column;gap:22px;align-items:stretch}.brand{order:-1;width:215px;margin:-35px auto -45px}.hero{padding:34px 0 42px}h1{font-size:clamp(43px,10vw,65px)}.hero p{font-size:16px}nav{padding:18px 0}nav strong{font-size:11px}.links{gap:14px}.links a{font-size:14px}.status{padding-top:26px}}
+</style>
+<nav><strong>RETRO CODE RAMEN</strong><a href="https://github.com/RetroCodeRamen/syrinx">View on GitHub ↗</a></nav>
+<main>
+<section class="hero">
+<div>
+<div class="marker">SYRINX &nbsp; / &nbsp; Early prototype</div>
+<h1>One desktop.<br><span>An OS in<br>every tab.</span></h1>
+<p>Switch between Linux and Windows while both keep running. SYRINX is an experimental desktop hypervisor built around a lightweight Linux/KVM host.</p>
+<div class="links"><a class="cta" href="prototype/SYRINX.html">Try the demo <span aria-hidden="true">→</span></a><a href="https://github.com/RetroCodeRamen/syrinx#run-the-tests">Run the KVM lab</a></div>
+<small>The demo runs in your browser and simulates both desktops.</small>
+</div>
+<img class="brand" src="assets/syrinx.png" alt="SYRINX Desktop Hypervisor">
+</section>
+<section class="status">
+<h2>What you can try today</h2>
+<div class="columns">
+<article><div class="marker">Browser demo</div><h3>Share a note across tabs</h3><p>Choose the two-desktop demo. Edit Handoff.txt in Linux, then switch to Windows and open the same note.</p></article>
+<article><div class="marker">Native test</div><h3>Boot two small guests</h3><p>The KVM lab sends 100 alternating keystrokes to two test machines and checks the text on both screens after every key.</p></article>
+<article><div class="marker">In development</div><h3>Return to your last desktop</h3><p>The startup logic remembers the active desktop and detects interrupted launches. A bootable host image is still in development.</p></article>
+</div>
+</section>
+</main>
+<footer><span>SYRINX · Desktop Hypervisor</span><a href="https://github.com/RetroCodeRamen/syrinx/blob/main/ROADMAP.md">Development roadmap ↗</a></footer>
+</html>

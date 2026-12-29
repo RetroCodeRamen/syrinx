@@ -8,7 +8,7 @@
 
 ## Try the desktop concept
 
-Open [the prototype](prototype/SYRINX.html) from a local checkout in your browser. Select **Try Linux and Windows together**, edit Handoff.txt in one tab, and open it in the other. Pause a machine or use the restart control to explore startup behavior. The browser demo simulates both desktops and the shared storage. Reloading clears it.
+Open [index.html](index.html) from a local checkout in your browser and choose **Try the demo**. Select **Try Linux and Windows together**, edit Handoff.txt in one tab, and open it in the other. Pause a machine or use the restart control to explore startup behavior. The browser demo simulates both desktops and the shared storage. Reloading clears it.
 
 ## What works today
 
