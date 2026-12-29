@@ -7,8 +7,16 @@ import os
 from pathlib import Path
 import signal
 import subprocess
+import sys
 import tempfile
 import time
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from boot import Desktop
+from journal_store import JournalStore
+from lifecycle import Lifecycle
 
 GUEST = r"""
 # A disposable BIOS text console for verifying focus and independent RAM.
@@ -166,12 +174,26 @@ def wait_for(call,folder,expected):
         time.sleep(.025)
     raise RuntimeError('Missing text '+repr(expected)+' in '+repr(screen.strip()[-280:]))
 
+def confirm_live(controller, request, call, folder, expected):
+    screen = wait_for(call, folder, expected)
+    check("GUEST " + request.uuid in screen, "Unexpected desktop after restore")
+    check(call("query-status")["running"], "Restored VM not running")
+    check(controller.confirm(request, Desktop(request.uuid), console_ready=True),
+          "Could not confirm the live console")
+
+
 def test(folder,images):
+    store = JournalStore(folder/"state")
+    controller = Lifecycle(store)
+    offline = {img.stem: Desktop(img.stem, state="off") for img in images}
+    check(controller.startup(offline) is None and controller.reason == "setup",
+          "First boot must open Setup")
     with ExitStack() as stack:
         consoles = [launch(stack,folder,img) for img in images]
         for label,call in zip('AB',consoles):
             screen=wait_for(call,folder,'')
             check('GUEST '+label in screen,'Wrong console')
+            check(controller.focus(Desktop(label)), 'Could not record guest focus')
             print('Booted guest',label,'Intel VMX exposed:', 'VMX Y' in screen,flush=True)
         expected=['','']
         for turn in range(100):
@@ -194,7 +216,31 @@ def test(folder,images):
                 check(width>0 and height>0 and frame.stat().st_size>=width*height*3,'Short frame')
             check(call('query-status')['running'],'Guest stopped early')
             print(label,'frame',width,height,'running',flush=True)
+        # Simulate the foreground choice with both real guests still running.
+        # The last QMP key went to B. Select A independently of key routing.
+        running = {key: Desktop(key) for key in offline}
+        check(controller.focus(running["A"]), "Could not select A")
+        resumed = Lifecycle(store)
+        request = resumed.startup(running)
+        check(request and (request.uuid, request.action) == ("A", "reconnect"),
+              "A running guest must be reconnected")
+        confirm_live(resumed, request, consoles[0], folder, expected[0])
+        check(resumed.before_shutdown(running), "Shutdown snapshot failed")
     print('Both guest processes reaped')
+
+    # Restart only the selected guest from its disposable floppy.
+    cold = Lifecycle(JournalStore(folder/"state"))
+    request = cold.startup(offline)
+    check(request and (request.uuid, request.action) == ("A", "launch"),
+          "Cold restart selected the wrong guest")
+    check(store.load().pending == "A", "Missing pre-launch recovery guard")
+    with ExitStack() as stack:
+        image = next(img for img in images if img.stem == request.uuid)
+        call = launch(stack, folder, image)
+        confirm_live(cold, request, call, folder, "")
+        check(store.load().pending is None, "Recovery guard still armed")
+    print("PASS simulated focus, live KVM reconnect check and cold boot of A")
+
 
 def interrupted(*_):
     raise TimeoutError('VM test interrupted')
