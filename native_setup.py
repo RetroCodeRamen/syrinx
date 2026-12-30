@@ -8,8 +8,10 @@ import tempfile
 
 from PyQt5 import QtCore as C, QtGui as G, QtWidgets as W
 
+from PyQt5.QtNetwork import QLocalSocket
+
 from boot import Desktop
-from journal_store import JournalStore
+from journal_store import InvalidJournal, JournalStore
 from lifecycle import Lifecycle
 from machines import Machines, TEMPLATES, media, private_state
 
@@ -18,6 +20,7 @@ class Console(W.QPlainTextEdit):
     """Poll only the BIOS text buffer of our own read-only floppy guest."""
     ready = C.pyqtSignal()
     fault = C.pyqtSignal(str)
+    display_lost = C.pyqtSignal(str)
 
     def __init__(self, machine):
         super().__init__()
@@ -34,7 +37,8 @@ class Console(W.QPlainTextEdit):
         self.folder = Path(self.temp.name)
         self.proc = C.QProcess(self)
         self.proc.setWorkingDirectory(str(self.folder))
-        self.proc.readyReadStandardOutput.connect(self.receive)
+        self.display = None
+        self.verified = False
         self.proc.finished.connect(lambda *_: self.fail("Guest stopped"))
         # During a crash Qt emits errorOccurred before marking QProcess
         # stopped. Reentrant waitForFinished here can stall the other tab
@@ -45,7 +49,7 @@ class Console(W.QPlainTextEdit):
         self.poll.timeout.connect(lambda: self.send("query-status"))
         self.watchdog = C.QTimer(self)
         self.watchdog.setSingleShot(True)
-        self.watchdog.timeout.connect(lambda: self.fail("Guest did not respond"))
+        self.watchdog.timeout.connect(lambda: self.lost(self.display, "Display timed out"))
 
     def start(self):
         try:
@@ -53,25 +57,60 @@ class Console(W.QPlainTextEdit):
         except (OSError, ValueError):
             self.fail("Rebuild the disposable images with make -C lab check")
             return
-        self.watchdog.start(10000)
         self.proc.start("qemu-system-x86_64", [
             "-no-user-config", "-name", "SYRINX-Setup", "-machine", "pc,accel=kvm",
             "-cpu", "host", "-m", "64", "-smp", "1", "-vga", "std", "-display", "none",
-            "-nic", "none", "-serial", "none", "-monitor", "none", "-qmp", "stdio",
+            "-nic", "none", "-serial", "none", "-monitor", "none", "-qmp", "unix:monitor.sock,server=on,wait=off",
             "-drive", "file=boot.img,if=floppy,format=raw,readonly=on", "-boot", "order=a",
         ])
+        self.attach()
+
+    def attach(self):
+        """Open a fresh private QMP connection without replacing the guest."""
+        self.detach()
+        self.watchdog.start(10000)
+        self.display = sock = QLocalSocket(self)
+        sock.readyRead.connect(lambda: self.receive(sock))
+        sock.disconnected.connect(lambda: self.lost(sock, "Display disconnected"))
+        sock.errorOccurred.connect(lambda _: self.lost(sock, "Display unavailable"))
+        self.connect_when_ready(sock)
+
+    def connect_when_ready(self, sock):
+        if self.display is not sock:
+            return
+        path = self.folder / "monitor.sock"
+        if path.is_socket():
+            sock.connectToServer(str(path))
+        else:
+            C.QTimer.singleShot(25, lambda: self.connect_when_ready(sock))
+
+    def detach(self):
+        self.poll.stop()
+        self.watchdog.stop()
+        self.connected = False
+        sock, self.display = self.display, None
+        if sock is not None:
+            sock.abort()
+            sock.deleteLater()
+
+    def lost(self, sock, message):
+        if not self.closed and sock is not None and self.display is sock:
+            self.detach()
+            self.display_lost.emit(message)
 
     def send(self, command, **args):
-        if not self.closed:
+        sock = self.display
+        if sock is not None:
             payload = {"execute": command, "id": command, "arguments": args}
-            self.proc.write(json.dumps(payload).encode() + b"\n")
+            if sock.write(json.dumps(payload).encode() + b"\n") < 0:
+                self.lost(sock, "Cannot send a console request")
 
-    def receive(self):
+    def receive(self, sock):
         try:
-            while not self.closed and self.proc.canReadLine():
-                msg = json.loads(bytes(self.proc.readLine()))
+            while self.display is sock and sock.canReadLine():
+                msg = json.loads(bytes(sock.readLine()))
                 if "error" in msg:
-                    self.fail("QEMU rejected a console request")
+                    self.lost(sock, "QEMU rejected a console request")
                 elif "QMP" in msg:
                     self.send("qmp_capabilities")
                 elif "event" in msg:
@@ -85,13 +124,13 @@ class Console(W.QPlainTextEdit):
                     self.send("query-status")
                 elif msg["id"] == "query-status":
                     if not msg["return"]["running"]:
-                        self.fail("Guest is not running")
+                        self.lost(sock, "Guest is not running")
                         return
                     self.send("pmemsave", val=0xb8000, size=4000, filename="screen.bin")
                 elif msg["id"] == "pmemsave":
                     self.render_text()
         except (ValueError, KeyError, OSError, TypeError):
-            self.fail("Cannot read the guest console")
+            self.lost(sock, "Cannot read the guest console")
 
     def render_text(self):
         pixels = (self.folder / "screen.bin").read_bytes()
@@ -99,15 +138,16 @@ class Console(W.QPlainTextEdit):
             raise ValueError("Incomplete text buffer")
         self.frames += 1
         cells = pixels[::2].decode("cp437")
-        if self.connected or ("GUEST " + self.machine.template in cells
+        if self.verified or ("GUEST " + self.machine.template in cells
                 and "Closing the lab discards it." in cells):
             text = "\n".join(cells[i:i+80].rstrip() for i in range(0, 2000, 80))
             if self.toPlainText() != text:
                 self.setPlainText(text)
             if not self.connected:
+                self.verified = True
                 self.connected = True
                 self.ready.emit()
-        if not self.closed:
+        if self.display is not None:
             if self.connected:
                 self.watchdog.start(3000)
             self.poll.start(150)
@@ -137,8 +177,7 @@ class Console(W.QPlainTextEdit):
 
     def stop(self):
         self.closed = True
-        self.poll.stop()
-        self.watchdog.stop()
+        self.detach()
         if self.proc.state() != C.QProcess.NotRunning:
             self.proc.terminate()
             if not self.proc.waitForFinished(1500):
@@ -201,6 +240,13 @@ class Setup(W.QTabWidget):
         form.addRow("", self.create_button)
         layout.addWidget(self.form)
         layout.addStretch()
+        self.reset_button = W.QPushButton("Reset damaged boot history…")
+        self.reset_button.clicked.connect(self.reset_history)
+        self.reset_button.hide()
+        layout.addWidget(self.reset_button)
+        self.hide_button = W.QPushButton("Hide selected tab and keep guest running")
+        self.hide_button.clicked.connect(self.hide_selected)
+        layout.addWidget(self.hide_button)
         self.stop_button = W.QPushButton("Stop selected machine")
         self.stop_button.clicked.connect(self.stop_selected)
         layout.addWidget(self.stop_button)
@@ -223,8 +269,13 @@ class Setup(W.QTabWidget):
         busy = self.controller.active is not None
         running = self.saved.currentData() in self.consoles
         available = len(self.consoles) < 2 and not busy
-        self.open_button.setText("Show selected tab" if running else "Start selected machine")
-        self.open_button.setEnabled(running or available)
+        console = self.consoles.get(self.saved.currentData())
+        visible = running and self.indexOf(console) >= 0
+        self.open_button.setText("Show selected tab" if visible else
+                                 "Reconnect to guest" if running else "Start selected machine")
+        self.open_button.setEnabled(visible or (running and not busy) or available)
+        self.hide_button.setVisible(visible and console.connected)
+        self.reset_button.setEnabled(not busy)
         self.stop_button.setVisible(running)
         self.stop_button.setEnabled(running)
         self.create_button.setEnabled(available)
@@ -237,7 +288,10 @@ class Setup(W.QTabWidget):
     def create(self):
         if self.controller.active or len(self.consoles) >= 2:
             return
+        if self.history() is None:
+            return
         try:
+            media(self.template.currentData())
             item = self.machines.create(self.name.text(), self.template.currentData())
         except (OSError, ValueError) as exc:
             self.status.setText(str(exc))
@@ -247,15 +301,70 @@ class Setup(W.QTabWidget):
         self.name.clear()
         self.choose()
 
+    def history(self):
+        try:
+            return self.controller.store.load()
+        except InvalidJournal:
+            self.reset_button.show()
+            self.status.setText("Boot history is damaged. Reset it before continuing.")
+        except OSError:
+            self.status.setText("Cannot read boot history.")
+        return None
+
+    def reset_history(self):
+        if self.controller.active:
+            return
+        answer = W.QMessageBox.question(
+            self, "Reset boot history?",
+            "Keep the damaged file in a private backup and start with empty boot history? "
+            "Saved machines will remain available.",
+            W.QMessageBox.Yes | W.QMessageBox.No, W.QMessageBox.No)
+        if answer != W.QMessageBox.Yes:
+            return
+        try:
+            backup = self.controller.store.quarantine_invalid()
+        except OSError:
+            self.status.setText("Could not preserve the original history. Reset cancelled.")
+            return
+        self.reset_button.hide()
+        self.status.setText(f"History saved in {backup.name}. Choose a machine."
+                            if backup else "History is valid. No changes made.")
+
     def choose(self):
         uid = self.saved.currentData()
-        if uid in self.consoles:
-            self.setCurrentWidget(self.consoles[uid])
+        console = self.consoles.get(uid)
+        if console is not None:
+            history = self.history()
+            if history is None:
+                return
+            if self.controller.active or (console.connected and not history.pending):
+                self.setCurrentWidget(console)
+            elif console.proc.state() == C.QProcess.Running:
+                self.dispatch(self.controller.select(uid, {uid: Desktop(uid)}))
         elif self.controller.active is None and len(self.consoles) < 2:
             self.dispatch(self.controller.select(uid, self.machines.offline()))
 
+    def hide_selected(self):
+        console = self.consoles.get(self.saved.currentData())
+        if console and console.connected:
+            self.hide_console(console, "Tab hidden. Guest is still running.")
+
+    def hide_console(self, console, message):
+        uid = console.machine.uid
+        if self.consoles.get(uid) is not console:
+            return
+        console.detach()
+        if self.controller.active and self.controller.active.uuid == uid:
+            self.controller.failed(self.controller.active)
+        if self.console is console:
+            self.setCurrentIndex(0)
+        self.removeTab(self.indexOf(console))
+        self.controls()
+        self.status.setText(message + " Select the machine to reconnect.")
+
     def dispatch(self, attempt):
         if attempt is None:
+            self.reset_button.setVisible(self.controller.reason == "invalid-journal")
             self.status.setText({
                 "setup": "Choose a starter or create a machine.",
                 "manual-setup": "Automatic startup skipped.",
@@ -267,26 +376,37 @@ class Setup(W.QTabWidget):
             return
         machine = self.machines.items[attempt.uuid]
         self.saved.setCurrentIndex(self.saved.findData(machine.uid))
-        try:
-            console = Console(machine)
-        except OSError:
-            self.controller.failed(attempt)
-            self.status.setText("Cannot create the temporary guest directory.")
-            return
-        self.consoles[machine.uid] = console
-        self.status.setText("Starting " + machine.name)
-        self.addTab(console, machine.name)
+        if attempt.action == "reconnect":
+            console = self.consoles[machine.uid]
+            console.detach()
+            self.status.setText("Reconnecting to " + machine.name)
+        else:
+            try:
+                console = Console(machine)
+            except OSError:
+                self.controller.failed(attempt)
+                self.status.setText("Cannot create the temporary guest directory.")
+                return
+            self.consoles[machine.uid] = console
+            console.fault.connect(lambda message: self.discard(console, message))
+            console.display_lost.connect(lambda message: self.hide_console(console, message))
+            console.ready.connect(lambda: self.confirm(console.attempt, console))
+            self.status.setText("Starting " + machine.name)
+        console.attempt = attempt
+        if self.indexOf(console) < 0:
+            self.addTab(console, machine.name)
         self.setCurrentWidget(console)
         self.controls()
-        console.fault.connect(lambda message: self.discard(console, message))
-        console.ready.connect(lambda: self.confirm(attempt, console))
-        console.start()
+        if attempt.action == "reconnect":
+            console.attach()
+        else:
+            console.start()
 
     def confirm(self, attempt, console):
         if self.consoles.get(attempt.uuid) is not console:
             return
         if not self.controller.confirm(attempt, Desktop(attempt.uuid), console_ready=True):
-            self.discard(console, "Startup confirmation failed. Check boot history and retry.")
+            self.hide_console(console, "Startup confirmation failed. Check boot history.")
             return
         self.controls()
         self.status.setText(f"{len(self.consoles)} of 2 guest slots in use.")
@@ -320,7 +440,7 @@ class Setup(W.QTabWidget):
 
     def snapshot(self):
         running = {uid: Desktop(uid) for uid, c in self.consoles.items()
-                   if c.connected and c.proc.state() == C.QProcess.Running}
+                   if c.verified and c.proc.state() == C.QProcess.Running}
         self.controller.before_shutdown(running)
 
     def discard(self, console, message):

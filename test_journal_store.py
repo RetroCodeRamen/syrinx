@@ -40,6 +40,24 @@ class StoreTests(unittest.TestCase):
                 self.assertEqual(self.store.startup(self.items), (None,'invalid-journal'))
                 self.assertEqual(self.store.path.read_bytes(), data)
 
+    def test_quarantine_skips_missing_or_repaired_history(self):
+        self.assertIsNone(self.store.quarantine_invalid())
+        self.assertFalse(self.store.directory.exists())
+        state = Journal().focus(self.desktop)
+        self.store.save(state)
+        self.assertIsNone(self.store.quarantine_invalid())
+        self.assertEqual(self.store.load(), state)
+        self.assertEqual(list(self.store.directory.iterdir()), [self.store.path])
+
+    def test_failed_quarantine_preserves_corrupt_history(self):
+        self.store.directory.mkdir()
+        self.store.path.write_bytes(b'{invalid')
+        with patch.object(Path, 'rename', side_effect=OSError):
+            with self.assertRaises(OSError):
+                self.store.quarantine_invalid()
+        self.assertEqual(self.store.path.read_bytes(), b'{invalid')
+        self.assertEqual(list(self.store.directory.iterdir()), [self.store.path])
+
     def test_failed_replace_retains_previous_state(self):
         old = Journal().focus(self.desktop)
         self.store.save(old)

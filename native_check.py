@@ -236,6 +236,129 @@ class SetupTests(unittest.TestCase):
         self.assertFalse(second.folder.exists())
         print("PASS background guest exit preserved the other KVM process and input")
 
+    def test_invalid_history_requires_confirmation_before_create(self):
+        self.store.path.write_bytes(b"{invalid")
+        with patch.object(Console, "start") as start:
+            w = self.window()
+            w.name.setText("Rescue")
+            w.create_button.click()
+            self.assertEqual(w.saved.count(), 1)
+            self.assertFalse(w.machines.path.exists())
+            start.assert_not_called()
+            self.assertTrue(w.reset_button.isVisible())
+            with patch.object(QtWidgets.QMessageBox, "question",
+                              return_value=QtWidgets.QMessageBox.No):
+                w.reset_button.click()
+            self.assertEqual(self.store.path.read_bytes(), b"{invalid")
+            with patch.object(QtWidgets.QMessageBox, "question",
+                              return_value=QtWidgets.QMessageBox.Yes):
+                w.reset_button.click()
+            backup, = self.folder.glob("invalid-*/boot.json")
+            self.assertEqual(backup.read_bytes(), b"{invalid")
+            self.assertEqual(self.store.load(), Journal())
+            self.assertFalse(w.reset_button.isVisible())
+            w.create_button.click()
+            start.assert_called_once()
+            self.assertEqual(w.saved.count(), 2)
+            w.console.connected = True
+            w.console.ready.emit()
+            self.assertEqual(self.store.load(), Journal((w.console.machine.uid,)))
+
+    def test_live_saved_machine_after_history_reset(self):
+        if not live:
+            self.skipTest("Requires --live")
+        first = self.window()
+        saved = first.machines.create("Saved", "B")
+        first.close()
+        self.store.path.write_bytes(b"{broken")
+        w = self.window()
+        self.assertIsNone(w.console)
+        self.assertTrue(w.reset_button.isVisible())
+        with patch.object(QtWidgets.QMessageBox, "question",
+                          return_value=QtWidgets.QMessageBox.Yes):
+            w.reset_button.click()
+        w.saved.setCurrentIndex(w.saved.findData(saved.uid))
+        w.open_button.click()
+        self.check_guest(w, "B")
+        self.assertEqual(self.store.load(), Journal((saved.uid,)))
+        backup, = self.folder.glob("invalid-*/boot.json")
+        self.assertEqual(backup.read_bytes(), b"{broken")
+
+    def test_live_second_launch_cancel_and_retry_first(self):
+        if not live:
+            self.skipTest("Requires --live")
+        w = self.window()
+        w.open_button.click()
+        self.check_guest(w, "A")
+        first = w.console
+        pid = first.proc.processId()
+        w.setCurrentIndex(0)
+        with patch.object(Console, "start"):
+            w.name.setText("Cancelled")
+            w.create_button.click()
+            second = w.console.machine.uid
+            w.setCurrentIndex(0)
+            w.stop_button.click()
+        self.assertEqual(self.store.load().pending, second)
+        w.setCurrentWidget(first)
+        self.assertEqual(self.store.load().pending, second)
+        w.setCurrentIndex(0)
+        w.saved.setCurrentIndex(0)
+        w.open_button.click()
+        self.wait_until(lambda: self.store.load().pending is None, w)
+        self.assertIs(w.console, first)
+        self.assertEqual(w.console.proc.processId(), pid)
+        w.close()
+        self.assertEqual(self.store.load(), Journal(("starter",)))
+        restored = self.window()
+        self.check_guest(restored, "A")
+        self.assertEqual(restored.count(), 2)
+        print("PASS explicit choice recovered A after cancelled B", flush=True)
+
+    def wait_until(self, predicate, w):
+        for _ in range(100):
+            if predicate():
+                return
+            QtTest.QTest.qWait(30)
+        self.fail(w.status.text())
+
+    def test_live_display_recovery(self):
+        if not live:
+            self.skipTest("Requires --live")
+        w = self.window()
+        w.open_button.click()
+        self.check_guest(w, "A")
+        guest = w.console
+        pid = guest.proc.processId()
+        # Inject an unreadable frame, a transport loss and a user hide.
+        for mode in ("frame", "socket", "hide"):
+            if mode == "frame":
+                with patch.object(guest, "render_text", side_effect=OSError):
+                    self.wait_until(lambda: w.currentIndex() == 0, w)
+            elif mode == "socket":
+                guest.display.abort()
+                self.wait_until(lambda: w.currentIndex() == 0, w)
+            else:
+                w.setCurrentIndex(0)
+                w.hide_button.click()
+            self.assertIn("starter", w.consoles)
+            self.assertEqual(w.count(), 1)
+            self.assertFalse(guest.connected)
+            self.assertEqual(guest.proc.processId(), pid)
+            frames = guest.frames
+            w.open_button.click()
+            self.assertEqual(w.controller.active.action, "reconnect")
+            self.assertEqual(self.store.load().pending, "starter")
+            self.wait_until(lambda: guest.connected, w)
+            self.assertGreater(guest.frames, frames)
+            self.assertEqual(guest.proc.processId(), pid)
+            self.assertIs(w.console, guest)
+            self.assertIsNone(self.store.load().pending)
+            self.assertTrue(guest.toPlainText().rstrip().endswith("z"))
+        QtTest.QTest.keyClicks(app.focusWidget(), "k")
+        self.wait_until(lambda: guest.toPlainText().rstrip().endswith("zk"), w)
+        print("PASS fresh display connections retained PID and text after three drops", flush=True)
+
     def test_live_restart(self):
         if not live:
             self.skipTest("Requires --live")

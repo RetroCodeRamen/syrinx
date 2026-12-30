@@ -24,7 +24,11 @@ Run `make setup` from a graphical Linux desktop with PyQt5, QEMU and KVM. The **
 
 Press **F7** for Setup and create a second machine while the first keeps running. Click a tab or press **F8** and **F9** for the first and second guest tabs. Only the visible, focused tab receives input. Repeated keys and modifier chords stay out of the guests. Each guest uses 64 MiB, one vCPU and no network.
 
-In Setup, select a running machine to show its tab or stop that guest. The other guest keeps running. Closing the window stops both guests. The next launch cold-boots only the last active machine that was still running. An interrupted launch returns to Setup for a manual retry. To skip automatic startup, run `/usr/bin/python3 -B native_setup.py --state .state/native-lab --setup`.
+In Setup, select a running machine to show its tab, hide it or stop the guest. Hiding a tab disconnects the text console and keeps the guest running in its slot. After a hide or a display error, select that machine and click **Reconnect to guest** to pick up where you left off.
+
+Closing the window stops both guests, including hidden ones. The next launch cold-boots only the last active machine that was still running. If a second launch is interrupted, explicitly choose the surviving guest from Setup to make it the next startup choice. Switching tabs alone leaves the interrupted launch pending.
+
+If boot history is damaged, Setup blocks new machine creation and offers **Reset damaged boot history**. Confirm to move the original file into a private `invalid-*` backup directory alongside the machine inventory. This preserves saved machines and clears the startup choice. To skip automatic startup, run `/usr/bin/python3 -B native_setup.py --state .state/native-lab --setup`.
 
 Machine definitions and boot history stay in the private `.state/native-lab` directory. Guest memory and typed text are disposable. Only the two known lab images are accepted. Full desktop graphics and system installation media are future work.
 

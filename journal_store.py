@@ -66,6 +66,20 @@ class JournalStore:
             return None, 'storage-error'
         return target, 'launch'
 
+    def quarantine_invalid(self):
+        """Under the writer lock, move only invalid history to a private backup."""
+        try:
+            self.load()
+        except InvalidJournal:
+            backup = Path(tempfile.mkdtemp(prefix="invalid-", dir=self.directory))
+            try:
+                self.path.rename(backup / self.path.name)
+            except OSError:
+                backup.rmdir()
+                raise
+            return backup
+        return None
+
     def save(self, state):
         validate(state)
         data = json.dumps({'version': 1, **asdict(state)}, allow_nan=False).encode() + b'\n'
