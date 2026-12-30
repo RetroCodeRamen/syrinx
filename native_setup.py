@@ -1,4 +1,4 @@
-"""One disposable KVM text console and a persistent, native Setup tab."""
+"""Two disposable KVM text consoles and a persistent, native Setup tab."""
 import argparse
 import json
 import os
@@ -23,6 +23,7 @@ class Console(W.QPlainTextEdit):
         super().__init__()
         self.machine = machine
         self.connected = False
+        self.frames = 0
         self.closed = False
         self.setReadOnly(True)
         self.setContextMenuPolicy(C.Qt.NoContextMenu)
@@ -35,7 +36,10 @@ class Console(W.QPlainTextEdit):
         self.proc.setWorkingDirectory(str(self.folder))
         self.proc.readyReadStandardOutput.connect(self.receive)
         self.proc.finished.connect(lambda *_: self.fail("Guest stopped"))
-        self.proc.errorOccurred.connect(lambda *_: self.fail("Could not run QEMU"))
+        # During a crash Qt emits errorOccurred before marking QProcess
+        # stopped. Reentrant waitForFinished here can stall the other tab
+        # long enough to trip its watchdog. Defer until Qt has unwound.
+        self.proc.errorOccurred.connect(self.process_error)
         self.poll = C.QTimer(self)
         self.poll.setSingleShot(True)
         self.poll.timeout.connect(lambda: self.send("query-status"))
@@ -93,6 +97,7 @@ class Console(W.QPlainTextEdit):
         pixels = (self.folder / "screen.bin").read_bytes()
         if len(pixels) != 4000:
             raise ValueError("Incomplete text buffer")
+        self.frames += 1
         cells = pixels[::2].decode("cp437")
         if self.connected or ("GUEST " + self.machine.template in cells
                 and "Closing the lab discards it." in cells):
@@ -108,13 +113,23 @@ class Console(W.QPlainTextEdit):
             self.poll.start(150)
 
     def keyPressEvent(self, event):
+        # Never deliver OS repeat events from a key held across a switch.
+        if event.isAutoRepeat():
+            event.accept()
+            return
         text = event.text()
-        if (self.connected and not event.modifiers() and len(text) == 1
+        if (self.connected and self.isVisible() and self.hasFocus()
+                and not event.modifiers() and len(text) == 1
                 and text in "abcdefghijklmnopqrstuvwxyz0123456789 "):
             key = "spc" if text == " " else text
             self.send("send-key", keys=[{"type": "qcode", "data": key}], **{"hold-time": 16})
         else:
             super().keyPressEvent(event)
+
+    def process_error(self, error):
+        message = ("Could not start QEMU" if error == C.QProcess.FailedToStart
+                   else "Guest process failed")
+        C.QTimer.singleShot(0, lambda: self.fail(message))
 
     def fail(self, message):
         if not self.closed:
@@ -137,7 +152,8 @@ class Setup(W.QTabWidget):
         super().__init__()
         self.machines = Machines(directory)
         self.controller = Lifecycle(JournalStore(directory), timeout=12)
-        self.console = None
+        self.consoles = {}
+        self.last_viewed = None
         self.setWindowTitle("SYRINX   •   Desktop lab")
         self.resize(860, 530)
         self.setStyleSheet("""
@@ -151,13 +167,13 @@ class Setup(W.QTabWidget):
             QLabel#title { font-size: 26px; font-weight: bold }
         """)
         page = W.QWidget()
-        self.addTab(page, "Setup")
+        self.addTab(page, "Setup   F7")
         layout = W.QVBoxLayout(page)
         layout.setContentsMargins(45, 24, 45, 24)
         title = W.QLabel("SYRINX   /   Desktop lab")
         title.setObjectName("title")
         layout.addWidget(title)
-        layout.addWidget(W.QLabel("64 MiB   •   1 vCPU   •   Offline   •   Read-only BIOS image"))
+        layout.addWidget(W.QLabel("Two slots   •   64 MiB and 1 vCPU each   •   Offline   •   Read-only BIOS images"))
         self.status = W.QLabel()
         self.status.setTextFormat(C.Qt.PlainText)
         self.status.setWordWrap(True)
@@ -185,15 +201,42 @@ class Setup(W.QTabWidget):
         form.addRow("", self.create_button)
         layout.addWidget(self.form)
         layout.addStretch()
-        self.stop_button = W.QPushButton("Stop disposable guest")
-        self.stop_button.clicked.connect(lambda: self.finish("Guest stopped. Choose another machine."))
-        self.stop_button.hide()
+        self.stop_button = W.QPushButton("Stop selected machine")
+        self.stop_button.clicked.connect(self.stop_selected)
         layout.addWidget(self.stop_button)
-        layout.addWidget(W.QLabel("Only names and boot choices persist. Closing discards guest memory."))
+        layout.addWidget(W.QLabel("F7   Setup     •     F8 / F9   Guest tabs     •     Closing discards guest memory."))
+        self.saved.currentIndexChanged.connect(self.controls)
         self.currentChanged.connect(self.focus_tab)
+        for index, key in enumerate(("F7", "F8", "F9")):
+            shortcut = W.QShortcut(G.QKeySequence(key), self)
+            shortcut.setAutoRepeat(False)
+            shortcut.activated.connect(lambda i=index: self.setCurrentIndex(i))
+        self.controls()
         self.dispatch(self.controller.startup(self.machines.offline(), force_setup=force_setup))
 
+    @property
+    def console(self):
+        tab = self.currentWidget()
+        return tab if isinstance(tab, Console) else None
+
+    def controls(self):
+        busy = self.controller.active is not None
+        running = self.saved.currentData() in self.consoles
+        available = len(self.consoles) < 2 and not busy
+        self.open_button.setText("Show selected tab" if running else "Start selected machine")
+        self.open_button.setEnabled(running or available)
+        self.stop_button.setVisible(running)
+        self.stop_button.setEnabled(running)
+        self.create_button.setEnabled(available)
+        self.template.setEnabled(available)
+        self.name.setEnabled(available)
+        for index in range(1, self.count()):
+            name = self.widget(index).machine.name.replace("&", "&&")
+            self.setTabText(index, f"{name}   F{7 + index}")
+
     def create(self):
+        if self.controller.active or len(self.consoles) >= 2:
+            return
         try:
             item = self.machines.create(self.name.text(), self.template.currentData())
         except (OSError, ValueError) as exc:
@@ -205,9 +248,11 @@ class Setup(W.QTabWidget):
         self.choose()
 
     def choose(self):
-        if self.console is not None:
-            return
-        self.dispatch(self.controller.select(self.saved.currentData(), self.machines.offline()))
+        uid = self.saved.currentData()
+        if uid in self.consoles:
+            self.setCurrentWidget(self.consoles[uid])
+        elif self.controller.active is None and len(self.consoles) < 2:
+            self.dispatch(self.controller.select(uid, self.machines.offline()))
 
     def dispatch(self, attempt):
         if attempt is None:
@@ -228,53 +273,97 @@ class Setup(W.QTabWidget):
             self.controller.failed(attempt)
             self.status.setText("Cannot create the temporary guest directory.")
             return
-        self.console = console
-        self.form.setEnabled(False)
-        self.stop_button.show()
+        self.consoles[machine.uid] = console
         self.status.setText("Starting " + machine.name)
-        self.addTab(console, machine.name.replace("&", "&&"))
+        self.addTab(console, machine.name)
         self.setCurrentWidget(console)
-        console.fault.connect(self.finish)
+        self.controls()
+        console.fault.connect(lambda message: self.discard(console, message))
         console.ready.connect(lambda: self.confirm(attempt, console))
         console.start()
 
     def confirm(self, attempt, console):
-        if self.console is not console:
+        if self.consoles.get(attempt.uuid) is not console:
             return
         if not self.controller.confirm(attempt, Desktop(attempt.uuid), console_ready=True):
-            self.finish("Startup confirmation failed. Check boot history and retry.")
+            self.discard(console, "Startup confirmation failed. Check boot history and retry.")
             return
-        self.status.setText("Running " + console.machine.name + ". Stop it before starting another.")
-        self.focus_tab()
+        self.controls()
+        self.status.setText(f"{len(self.consoles)} of 2 guest slots in use.")
+        # A user may have returned to the older tab during this boot.
+        # Confirmation clears pending before we persist that newer choice.
+        if self.last_viewed is not console:
+            self.remember_focus()
+
+    def remember_focus(self):
+        tab = self.last_viewed
+        if tab and tab.connected and self.controller.active is None:
+            self.controller.focus(Desktop(tab.machine.uid))
+            if self.controller.reason in ("invalid-journal", "storage-error"):
+                self.status.setText("Cannot save the selected desktop. Check boot history.")
+                self.setCurrentIndex(0)
 
     def focus_tab(self, *_):
-        if self.console and self.currentWidget() is self.console:
-            self.console.setFocus()
-
-    def finish(self, message, *, closing=False):
-        if self.console is None:
+        tab = self.console
+        if tab is None:
+            self.saved.setFocus()
             return
-        console, self.console = self.console, None
-        if self.controller.active:
-            self.controller.failed(self.controller.active)
-        elif console.connected:
-            uid = console.machine.uid
-            try:
-                # Closing the shell snapshots the running desktop. Explicit
-                # stop or guest loss must not restart it on the next run.
-                running = closing and console.proc.state() == C.QProcess.Running
-                self.controller.before_shutdown({uid: Desktop(uid)} if running else {})
-            except (OSError, ValueError):
-                message = "Could not save the shutdown selection."
-        console.stop()
+        self.last_viewed = tab
+        self.saved.setCurrentIndex(self.saved.findData(tab.machine.uid))
+        tab.setFocus()
+        self.remember_focus()
+
+    def stop_selected(self):
+        console = self.consoles.get(self.saved.currentData())
+        if console:
+            self.discard(console, "Stopped " + console.machine.name)
+
+    def snapshot(self):
+        running = {uid: Desktop(uid) for uid, c in self.consoles.items()
+                   if c.connected and c.proc.state() == C.QProcess.Running}
+        self.controller.before_shutdown(running)
+
+    def discard(self, console, message):
+        uid = console.machine.uid
+        if self.consoles.get(uid) is not console:
+            return
+        del self.consoles[uid]
+        if self.last_viewed is console:
+            self.last_viewed = None
+        pending = self.controller.active
+        if pending and pending.uuid == uid:
+            self.controller.failed(pending)
+        if self.console is console:
+            self.setCurrentIndex(0)
         self.removeTab(self.indexOf(console))
+        console.stop()
         console.deleteLater()
-        self.form.setEnabled(True)
-        self.stop_button.hide()
+        try:
+            self.snapshot()
+        except (OSError, ValueError):
+            message = "Could not save the remaining desktops."
+        self.controls()
         self.status.setText(message)
 
+    def shutdown(self):
+        if not self.consoles:
+            return
+        try:
+            self.snapshot()
+        except (OSError, ValueError):
+            print("Could not save the shutdown selection.", file=sys.stderr)
+        # Snapshot once before stopping either guest. Removing the first
+        # tab must never cause the other one to become the startup choice.
+        tabs, self.consoles = self.consoles, {}
+        self.last_viewed = None
+        self.setCurrentIndex(0)
+        for tab in tabs.values():
+            tab.stop()
+            self.removeTab(self.indexOf(tab))
+            tab.deleteLater()
+
     def closeEvent(self, event):
-        self.finish("Closing", closing=True)
+        self.shutdown()
         super().closeEvent(event)
 
 
@@ -288,7 +377,7 @@ def main():
     with private_state(opts.state) as directory:
         app = W.QApplication([sys.argv[0]])
         window = Setup(directory, opts.setup)
-        app.aboutToQuit.connect(lambda: window.finish("Closing", closing=True))
+        app.aboutToQuit.connect(window.shutdown)
         window.show()
         return app.exec_()
 

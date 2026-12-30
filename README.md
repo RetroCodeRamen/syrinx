@@ -22,7 +22,9 @@ Open [index.html](index.html) from a local checkout in your browser and choose *
 
 Run `make setup` from a graphical Linux desktop with PyQt5, QEMU and KVM. The **Setup** tab offers **Starter A** or a new machine with a name and a choice of two bundled keyboard test images. Start a machine and type lowercase letters, digits or spaces in its tab. The text comes from a real BIOS guest through QEMU's monitor.
 
-This lab runs one offline 64 MiB guest at a time. Return to Setup and stop it to choose another. Close the window with a guest running to cold-boot that machine on the next launch. An interrupted launch returns to Setup for a manual retry. To skip automatic startup, run `/usr/bin/python3 -B native_setup.py --state .state/native-lab --setup`.
+Press **F7** for Setup and create a second machine while the first keeps running. Click a tab or press **F8** and **F9** for the first and second guest tabs. Only the visible, focused tab receives input. Repeated keys and modifier chords stay out of the guests. Each guest uses 64 MiB, one vCPU and no network.
+
+In Setup, select a running machine to show its tab or stop that guest. The other guest keeps running. Closing the window stops both guests. The next launch cold-boots only the last active machine that was still running. An interrupted launch returns to Setup for a manual retry. To skip automatic startup, run `/usr/bin/python3 -B native_setup.py --state .state/native-lab --setup`.
 
 Machine definitions and boot history stay in the private `.state/native-lab` directory. Guest memory and typed text are disposable. Only the two known lab images are accepted. Full desktop graphics and system installation media are future work.
 
@@ -36,7 +38,7 @@ cd syrinx
 make check
 ```
 
-When PyQt5 is available, the checks also exercise Setup offscreen. The live test then boots the starter, creates a second machine and verifies that it starts again in a new window.
+When PyQt5 is available, the checks also exercise Setup offscreen. Live tests exercise two simultaneous KVM text consoles, check both screens after switches, verify the surviving guest after a background exit and reopen the last active machine in a fresh window.
 
 For the live headless test, install QEMU for x86 with SeaBIOS and ensure your account has KVM access. Run `make verify`. The two network-disabled guests use 64 MiB each and temporary read-only boot images. A passing run verifies input through QEMU's monitor. Graphical focus and nested virtualization are separate tests.
 

@@ -44,6 +44,7 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(second.count(), 2)
             second.console.fail("Guest failure")
             self.assertTrue(second.form.isEnabled())
+            self.assertTrue(second.open_button.isEnabled())
             self.assertEqual(self.store.load().pending, "starter")
 
     def test_no_fallback_or_unverified_launch(self):
@@ -70,6 +71,170 @@ class SetupTests(unittest.TestCase):
             self.assertIsNotNone(w.controller.active)
             self.assertEqual(self.store.load().pending, "starter")
             self.assertIsNot(old, w.console)
+
+    def test_switch_while_second_guest_starts(self):
+        with patch.object(Console, "start"):
+            w = self.window()
+            w.open_button.click()
+            first = w.console
+            first.connected = True
+            first.ready.emit()
+            w.setCurrentIndex(0)
+            w.name.setText("Second")
+            w.create_button.click()
+            second = w.console
+            self.assertEqual(w.count(), 3)
+            w.setCurrentWidget(first)
+            self.assertEqual(self.store.load().pending, second.machine.uid)
+            second.connected = True
+            second.ready.emit()
+            self.assertIs(w.console, first)
+            self.assertTrue(first.hasFocus())
+            self.assertEqual(self.store.load().recent[0], first.machine.uid)
+            self.assertFalse(w.create_button.isEnabled())
+            w.setCurrentIndex(0)
+            w.name.setText("Over capacity")
+            w.create_button.click()
+            self.assertEqual(w.saved.count(), 2)
+            w.saved.setCurrentIndex(1)
+            w.open_button.click()
+            self.assertIs(w.console, second)
+            self.assertEqual(w.count(), 3)
+            second.fail("Lost guest")
+            self.assertIn(first.machine.uid, w.consoles)
+            self.assertNotIn(second.machine.uid, w.consoles)
+            self.assertTrue(w.create_button.isEnabled())
+
+    def test_pending_guard_survives_background_failure(self):
+        with patch.object(Console, "start"):
+            w = self.window()
+            w.open_button.click()
+            first = w.console
+            first.connected = True
+            first.ready.emit()
+            w.setCurrentIndex(0)
+            w.name.setText("Second")
+            w.create_button.click()
+            second = w.console
+            first.fail("Background exit")
+            self.assertIs(w.console, second)
+            self.assertEqual(w.controller.active.uuid, second.machine.uid)
+            self.assertEqual(self.store.load().pending, second.machine.uid)
+            second.fail("Boot interrupted")
+            self.assertIsNone(w.controller.active)
+            self.assertEqual(self.store.load().pending, second.machine.uid)
+            self.assertEqual(w.count(), 1)
+
+    def test_live_switching(self):
+        if not live:
+            self.skipTest("Requires --live")
+        w = self.window()
+        w.open_button.click()
+        self.check_guest(w, "A")
+        first = w.console
+        QtTest.QTest.keyClick(app.focusWidget(), Qt.Key_F7)
+        self.assertEqual(w.currentIndex(), 0)
+        w.name.setText("Second")
+        w.template.setCurrentIndex(1)
+        w.create_button.click()
+        self.check_guest(w, "B")
+        second = w.console
+        self.assertEqual(w.count(), 3)
+        self.assertNotEqual(first.proc.processId(), second.proc.processId())
+        expected = {first: "z", second: "z"}
+
+        def check_echoes():
+            # Wait for fresh frames from BOTH consoles, including the hidden one.
+            start = {c: c.frames for c in expected}
+            for _ in range(60):
+                QtTest.QTest.qWait(30)
+                if all(c.frames >= start[c] + 2 for c in expected):
+                    break
+            for c, suffix in expected.items():
+                self.assertGreaterEqual(c.frames, start[c] + 2)
+                self.assertEqual(c.proc.state(), c.proc.Running)
+                self.assertEqual(c.toPlainText().partition("Closing the lab discards it.")[2].strip(),
+                                 suffix)
+
+        for target, key, char in [(first, Qt.Key_F8, "a"), (second, None, "b"),
+                                  (first, Qt.Key_F8, "c"), (second, Qt.Key_F9, "d"),
+                                  (first, Qt.Key_F8, "e")]:
+            if key is None:
+                bar = w.tabBar()
+                point = bar.tabRect(w.indexOf(target)).center()
+                QtTest.QTest.mouseClick(bar, Qt.LeftButton, pos=point)
+            else:
+                QtTest.QTest.keyClick(app.focusWidget(), key)
+            self.assertIs(w.console, target)
+            self.assertIs(app.focusWidget(), target)
+            self.assertEqual(self.store.load().recent[0], target.machine.uid)
+            # Holding a letter through a tab switch must not type repeats
+            # into the new guest. Modifier chords stay on the host.
+            repeat = QtGui.QKeyEvent(QtCore.QEvent.KeyPress, Qt.Key_R,
+                                     Qt.NoModifier, "r", True)
+            app.sendEvent(target, repeat)
+            QtTest.QTest.keyClick(target, Qt.Key_G, Qt.ControlModifier)
+            QtTest.QTest.keyClicks(app.focusWidget(), char)
+            expected[target] += char
+            hidden = second if target is first else first
+            QtTest.QTest.keyClicks(hidden, "x")
+            check_echoes()
+
+        QtTest.QTest.keyClick(app.focusWidget(), Qt.Key_F7)
+        self.assertEqual(w.currentIndex(), 0)
+        self.assertNotIn(app.focusWidget(), expected)
+        QtTest.QTest.keyClicks(first, "y")
+        QtTest.QTest.keyClicks(second, "y")
+        check_echoes()
+        w.close()
+        self.assertEqual(self.store.load().recent, ("starter", second.machine.uid))
+        for c in expected:
+            self.assertFalse(c.folder.exists())
+            self.assertEqual(c.proc.state(), c.proc.NotRunning)
+        restored = self.window()
+        self.check_guest(restored, "A")
+        self.assertEqual(restored.count(), 2)
+        print("PASS two native KVM tabs, input isolation, Setup return and last-active A")
+
+    def test_live_guest_loss(self):
+        if not live:
+            self.skipTest("Requires --live")
+        w = self.window()
+        w.open_button.click()
+        self.check_guest(w, "A")
+        first = w.console
+        w.setCurrentIndex(0)
+        w.name.setText("Second")
+        w.template.setCurrentIndex(1)
+        w.create_button.click()
+        self.check_guest(w, "B")
+        second = w.console
+        pid = second.proc.processId()
+        # Only terminate the first disposable guest created by this window.
+        first.proc.kill()
+        for _ in range(100):
+            QtTest.QTest.qWait(30)
+            if len(w.consoles) == 1:
+                break
+        self.assertEqual(w.count(), 2)
+        self.assertIs(w.console, second)
+        self.assertFalse(first.folder.exists())
+        self.assertEqual(second.proc.processId(), pid)
+        self.assertEqual(self.store.load(), Journal((second.machine.uid,)))
+        self.assertIn("F8", w.tabText(1))
+        QtTest.QTest.keyClick(app.focusWidget(), Qt.Key_F7)
+        QtTest.QTest.keyClick(app.focusWidget(), Qt.Key_F8)
+        self.assertIs(app.focusWidget(), second)
+        QtTest.QTest.keyClicks(app.focusWidget(), "k")
+        for _ in range(40):
+            QtTest.QTest.qWait(50)
+            self.assertIs(w.console, second, w.status.text())
+            if second.toPlainText().rstrip().endswith("zk"):
+                break
+        self.assertTrue(second.toPlainText().rstrip().endswith("zk"))
+        w.close()
+        self.assertFalse(second.folder.exists())
+        print("PASS background guest exit preserved the other KVM process and input")
 
     def test_live_restart(self):
         if not live:
@@ -131,7 +296,8 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as root:
         os.environ.update(HOME=root, XDG_RUNTIME_DIR=root, QT_QPA_PLATFORM="offscreen",
                           XDG_CONFIG_HOME=root, XDG_CACHE_HOME=root)
-        from PyQt5 import QtTest, QtWidgets
+        from PyQt5 import QtTest, QtWidgets, QtCore, QtGui
+        from PyQt5.QtCore import Qt
         from native_setup import Setup, Console
         app = QtWidgets.QApplication([sys.argv[0]])
         app.setQuitOnLastWindowClosed(False)
