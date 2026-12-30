@@ -16,13 +16,14 @@ Open [index.html](index.html) from a local checkout in your browser and choose *
 | --- | --- |
 | [Lifecycle controller](lifecycle.py) and [journal](journal_store.py) | Remember the focused desktop, exclude services and recover to Setup after an interrupted launch. Retry reconnects if the guest is already running. |
 | [Two-guest test](tools/syrinx-vm-check.py) | Run two 100-key sequences on small BIOS guests, checking both screens after every key. Fresh supervisors recover the last selected guest, first B and then A, for both reconnect and cold start. |
+| [Native Setup](native_setup.py) | Show actual VGA output from two offline BIOS guests in resizable Qt tabs. Hide and reconnect a tab while its guest keeps running. |
 | [Native console experiment](lab/) | A GTK and SPICE implementation for testing tab focus. Graphical switching still needs live validation. |
 
 ## Native Setup
 
-Run `make setup` from a graphical Linux desktop with PyQt5, QEMU and KVM. The **Setup** tab offers **Starter A** or a new machine with a name and a choice of two bundled keyboard test images. Start a machine and type lowercase letters, digits or spaces in its tab. The text comes from a real BIOS guest through QEMU's monitor.
+Run `make setup` from a graphical Linux desktop with PyQt5, QEMU and KVM. The **Setup** tab offers **Starter A** or a new machine with a name and a choice of two bundled keyboard test images. Start a machine and type lowercase letters, digits or spaces in its tab. Each tab shows QEMU's VGA pixels scaled to fit the window. For these two text-mode images, Setup requests a fresh picture on connection and whenever the VGA text cells change. This saves work while idle. Cursor blinking and graphics-only changes do not trigger an update.
 
-Press **F7** for Setup and create a second machine while the first keeps running. Click a tab or press **F8** and **F9** for the first and second guest tabs. Only the visible, focused tab receives input. Repeated keys and modifier chords stay out of the guests. Each guest uses 64 MiB, one vCPU and no network.
+Press **F7** (also works with Shift held) for Setup and create a second machine while the first keeps running. Click a tab or press **F8** and **F9** for the first and second guest tabs. Only the visible, focused tab receives input. Repeated keys and modifier chords stay out of the guests. Each guest uses 64 MiB, one vCPU and no network.
 
 In Setup, select a running machine to show its tab, hide it or stop the guest. Hiding a tab disconnects the text console and keeps the guest running in its slot. After a hide or a display error, select that machine and click **Reconnect to guest** to pick up where you left off.
 
@@ -42,7 +43,7 @@ cd syrinx
 make check
 ```
 
-When PyQt5 is available, the checks also exercise Setup offscreen. Live tests exercise two simultaneous KVM text consoles, check both screens after switches, verify the surviving guest after a background exit and reopen the last active machine in a fresh window.
+When PyQt5 is available, the checks also exercise Setup offscreen. Live tests exercise two simultaneous KVM text consoles, compare the scaled Qt output with guest pixels, check both screens after switches, verify the surviving guest after a background exit and reopen the last active machine in a fresh window.
 
 For the live headless test, install QEMU for x86 with SeaBIOS and ensure your account has KVM access. Run `make verify`. The two network-disabled guests use 64 MiB each and temporary read-only boot images. A passing run verifies input through QEMU's monitor. Graphical focus and nested virtualization are separate tests.
 

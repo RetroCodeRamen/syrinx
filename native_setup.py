@@ -1,4 +1,4 @@
-"""Two disposable KVM text consoles and a persistent, native Setup tab."""
+"""Two disposable KVM video consoles and a persistent, native Setup tab."""
 import argparse
 import json
 import os
@@ -16,8 +16,23 @@ from lifecycle import Lifecycle
 from machines import Machines, TEMPLATES, media, private_state
 
 
-class Console(W.QPlainTextEdit):
-    """Poll only the BIOS text buffer of our own read-only floppy guest."""
+MAX_FRAME_BYTES = 1920 * 1200 * 3 + 64
+
+
+def decode_frame(data):
+    """Read QEMU's binary PPM output with bounded dimensions and no plugins."""
+    magic, size, maximum, rgb = data.split(b"\n", 3)
+    if magic != b"P6" or maximum != b"255" or len(size) > 32:
+        raise ValueError("Unexpected video header")
+    width, height = map(int, size.split())
+    if not (0 < width <= 1920 and 0 < height <= 1200 and len(rgb) == width * height * 3):
+        raise ValueError("Invalid video frame")
+    # The returned image must own its pixels after the input buffer is freed.
+    return G.QImage(rgb, width, height, width * 3, G.QImage.Format_RGB888).copy()
+
+
+class Console(W.QWidget):
+    """Display QEMU VGA pixels. Use BIOS text only for readiness and change detection."""
     ready = C.pyqtSignal()
     fault = C.pyqtSignal(str)
     display_lost = C.pyqtSignal(str)
@@ -28,11 +43,10 @@ class Console(W.QPlainTextEdit):
         self.connected = False
         self.frames = 0
         self.closed = False
-        self.setReadOnly(True)
-        self.setContextMenuPolicy(C.Qt.NoContextMenu)
-        self.setLineWrapMode(self.NoWrap)
-        self.setFont(G.QFontDatabase.systemFont(G.QFontDatabase.FixedFont))
-        self.setPlainText("Starting the offline KVM guest…")
+        self.setFocusPolicy(C.Qt.StrongFocus)
+        self.video = G.QImage()
+        self.cells = b""
+        self.pending_cells = b""
         self.temp = tempfile.TemporaryDirectory(prefix="syrinx-console-", dir="/tmp")
         self.folder = Path(self.temp.name)
         self.proc = C.QProcess(self)
@@ -129,28 +143,62 @@ class Console(W.QPlainTextEdit):
                     self.send("pmemsave", val=0xb8000, size=4000, filename="screen.bin")
                 elif msg["id"] == "pmemsave":
                     self.render_text()
+                elif msg["id"] == "screendump":
+                    self.render_video()
         except (ValueError, KeyError, OSError, TypeError):
             self.lost(sock, "Cannot read the guest console")
 
     def render_text(self):
-        pixels = (self.folder / "screen.bin").read_bytes()
-        if len(pixels) != 4000:
+        cells = (self.folder / "screen.bin").read_bytes()
+        if len(cells) != 4000:
             raise ValueError("Incomplete text buffer")
+        chars = cells[::2].decode("cp437")
+        # Both pinned images use 80x25 text mode. Avoid writing a full RGB
+        # frame on every idle poll. Always capture on a fresh connection.
+        if (self.verified or ("GUEST " + self.machine.template in chars
+                              and "Closing the lab discards it." in chars)):
+            if not self.connected or cells != self.cells:
+                self.pending_cells = cells
+                self.send("screendump", filename="video.ppm")
+                return
+        self.finish_poll()
+
+    def render_video(self):
+        path = self.folder / "video.ppm"
+        with path.open("rb") as source:
+            data = source.read(MAX_FRAME_BYTES)
+        path.unlink()
+        self.video = decode_frame(data)
+        self.cells = self.pending_cells
+        self.setAccessibleDescription(self.toPlainText())
+        self.update()
+        if not self.connected:
+            self.verified = True
+            self.connected = True
+            self.ready.emit()
+        self.finish_poll()
+
+    def toPlainText(self):
+        chars = self.cells[::2].decode("cp437")
+        return "\n".join(chars[i:i+80].rstrip() for i in range(0, len(chars), 80))
+
+    def finish_poll(self):
         self.frames += 1
-        cells = pixels[::2].decode("cp437")
-        if self.verified or ("GUEST " + self.machine.template in cells
-                and "Closing the lab discards it." in cells):
-            text = "\n".join(cells[i:i+80].rstrip() for i in range(0, 2000, 80))
-            if self.toPlainText() != text:
-                self.setPlainText(text)
-            if not self.connected:
-                self.verified = True
-                self.connected = True
-                self.ready.emit()
         if self.display is not None:
             if self.connected:
                 self.watchdog.start(3000)
             self.poll.start(150)
+
+    def paintEvent(self, event):
+        painter = G.QPainter(self)
+        painter.fillRect(self.rect(), C.Qt.black)
+        if not self.connected or self.video.isNull():
+            painter.setPen(C.Qt.white)
+            painter.drawText(self.rect(), C.Qt.AlignCenter, "Connecting to guest…")
+            return
+        frame = self.video.scaled(self.size(), C.Qt.KeepAspectRatio)
+        painter.drawImage((self.width() - frame.width()) // 2,
+                          (self.height() - frame.height()) // 2, frame)
 
     def keyPressEvent(self, event):
         # Never deliver OS repeat events from a key held across a switch.
@@ -257,6 +305,10 @@ class Setup(W.QTabWidget):
             shortcut = W.QShortcut(G.QKeySequence(key), self)
             shortcut.setAutoRepeat(False)
             shortcut.activated.connect(lambda i=index: self.setCurrentIndex(i))
+        # Emergency return must still work with Shift held in a guest.
+        escape = W.QShortcut(G.QKeySequence("Shift+F7"), self)
+        escape.setAutoRepeat(False)
+        escape.activated.connect(lambda: self.setCurrentIndex(0))
         self.controls()
         self.dispatch(self.controller.startup(self.machines.offline(), force_setup=force_setup))
 

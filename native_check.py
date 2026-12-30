@@ -125,6 +125,74 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(self.store.load().pending, second.machine.uid)
             self.assertEqual(w.count(), 1)
 
+    def test_frame_decoder_requires_complete_bounded_rgb(self):
+        from native_setup import decode_frame
+        data = b"P6\n2 1\n255\n" + bytes([255, 0, 0, 0, 255, 0])
+        image = decode_frame(data)
+        self.assertEqual(image.size(), QtCore.QSize(2, 1))
+        self.assertEqual(image.pixelColor(0, 0).name(), "#ff0000")
+        self.assertEqual(image.pixelColor(1, 0).name(), "#00ff00")
+        for bad in (data[:-1], data + b"x", b"", data.replace(b"P6", b"P3"),
+                    data.replace(b"255", b"128"), data.replace(b"2 1", b"0 1"),
+                    data.replace(b"2 1", b"20000 1")):
+            with self.subTest(header=bad[:16]), self.assertRaises(ValueError):
+                decode_frame(bad)
+
+    def test_live_video_and_shift_escape(self):
+        if not live:
+            self.skipTest("Requires --live")
+        w = self.window()
+        w.open_button.click()
+        self.check_guest(w, "A")
+        a = w.console
+
+        def escape():
+            target = app.focusWidget()
+            QtTest.QTest.keyPress(target, Qt.Key_Shift)
+            app.sendEvent(target, QtGui.QKeyEvent(
+                QtCore.QEvent.KeyPress, Qt.Key_F7, Qt.ShiftModifier))
+            self.assertEqual(w.currentIndex(), 0)
+            QtTest.QTest.keyRelease(app.focusWidget(), Qt.Key_F7)
+            QtTest.QTest.keyRelease(app.focusWidget(), Qt.Key_Shift)
+
+        escape()
+        w.name.setText("Video")
+        w.template.setCurrentIndex(1)
+        w.create_button.click()
+        self.check_guest(w, "B")
+        b = w.console
+        self.assertEqual(a.video.size(), QtCore.QSize(720, 400))
+        self.assertEqual(b.video.size(), a.video.size())
+        # Idle guests still answer health polls without redumping their VGA output.
+        keys = [g.video.cacheKey() for g in (a, b)]
+        before = (a.frames, b.frames)
+        self.wait_until(lambda: a.frames > before[0] and b.frames > before[1], w)
+        self.assertEqual([g.video.cacheKey() for g in (a, b)], keys)
+        # The two VGA headings differ even though both received the same key.
+        self.assertNotEqual(a.video.copy(0, 16, 720, 16), b.video.copy(0, 16, 720, 16))
+        for key, guest in [(Qt.Key_F8, a), (Qt.Key_F9, b)]:
+            escape()
+            QtTest.QTest.keyClick(app.focusWidget(), key)
+            self.assertIs(app.focusWidget(), guest)
+            previous = guest.video.copy()
+            QtTest.QTest.keyClicks(guest, "m")
+            self.wait_until(lambda: guest.toPlainText().rstrip().endswith("zm"), w)
+            self.assertNotEqual(guest.video, previous)
+            # Offscreen Qt must actually paint the selected guest, including
+            # letterboxing when the window is wider than the VGA screen.
+            w.resize(980, 500)
+            app.processEvents()
+            shot = guest.grab().toImage()
+            expected = guest.video.scaled(shot.size(), Qt.KeepAspectRatio)
+            x = (shot.width() - expected.width()) // 2
+            y = (shot.height() - expected.height()) // 2
+            self.assertGreater(x, 0)
+            self.assertEqual(shot.pixelColor(0, shot.height() // 2).name(), "#000000")
+            self.assertEqual(shot.copy(x, y, expected.width(), expected.height())
+                             .convertToFormat(QtGui.QImage.Format_RGB32),
+                             expected.convertToFormat(QtGui.QImage.Format_RGB32))
+        print("PASS distinct VGA pixels, scaled Qt paint and Shift+F7 on A and B")
+
     def test_live_switching(self):
         if not live:
             self.skipTest("Requires --live")
@@ -345,19 +413,32 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(w.count(), 1)
             self.assertFalse(guest.connected)
             self.assertEqual(guest.proc.processId(), pid)
+            video_id = guest.video.cacheKey()
+            if mode == "hide":
+                # A corrupt first capture must not let the cached image
+                # confirm this attempt. Retry against the same live guest.
+                with patch("native_setup.decode_frame", side_effect=ValueError):
+                    w.open_button.click()
+                    self.wait_until(lambda: w.controller.active is None, w)
+                self.assertIsNone(w.console)
+                self.assertEqual(self.store.load().pending, "starter")
+                self.assertEqual(guest.proc.processId(), pid)
+                self.assertFalse(guest.connected)
+                self.assertFalse((guest.folder / "video.ppm").exists())
             frames = guest.frames
             w.open_button.click()
             self.assertEqual(w.controller.active.action, "reconnect")
             self.assertEqual(self.store.load().pending, "starter")
             self.wait_until(lambda: guest.connected, w)
             self.assertGreater(guest.frames, frames)
+            self.assertNotEqual(guest.video.cacheKey(), video_id)
             self.assertEqual(guest.proc.processId(), pid)
             self.assertIs(w.console, guest)
             self.assertIsNone(self.store.load().pending)
             self.assertTrue(guest.toPlainText().rstrip().endswith("z"))
         QtTest.QTest.keyClicks(app.focusWidget(), "k")
         self.wait_until(lambda: guest.toPlainText().rstrip().endswith("zk"), w)
-        print("PASS fresh display connections retained PID and text after three drops", flush=True)
+        print("PASS fresh video retained PID and text after drops and a bad reconnect frame", flush=True)
 
     def test_live_restart(self):
         if not live:
