@@ -1,14 +1,72 @@
-<p align="center"><img src="assets/syrinx.png" width="300" alt="SYRINX Desktop Hypervisor"></p>
+<p align="center">
+  <img src="assets/syrinx.png" width="210" alt="SYRINX Desktop Hypervisor">
+</p>
 
 # SYRINX
 
-**Switch operating systems like browser tabs.** SYRINX is an experimental desktop hypervisor from Retro Code Ramen. The goal is a lightweight Linux/KVM host that starts your last active desktop and keeps other virtual machines running as you switch between them.
+**One computer. A whole computer room.**
 
-**Current stage** · Early development. There is a clickable interface prototype and a working two-guest KVM lab. A temporary Linux host can now run the lab inside a VM. A standalone desktop installer is still in development.
+I want a Linux workstation, a Windows gaming PC and a beige Pentium with a Voodoo card. I have room on my desk for a laptop.
+
+So here’s what I’m building at [Retro Code Ramen](https://github.com/RetroCodeRamen). Turn on the laptop and pick up where you left off. Leave a build running in Linux, switch to Windows, then open a third tab to see if that old DOS game really did sound better on a Sound Blaster.
+
+SYRINX is a desktop hypervisor. The plan is a small Linux host running a native Qt shell. Each machine gets its own tab, hardware settings and disk. The host handles the hardware. Your desktops run in VMs.
+
+[Try the lab](#native-setup) · [See the mockups](#a-tour-of-the-workstation) · [Roadmap](#roadmap) · [Run the tests](#run-the-tests)
+
+> [!NOTE]
+> **On the bench now** — Two real KVM test guests, live VGA graphics and a clickable browser demo. The demo is a simulation. The lab boots disposable BIOS images. A persistent Linux desktop and a standalone installer are still ahead.
+
+![Design mockup of a KDE guest filling the screen below a narrow strip of machine tabs and host controls](docs/workstation/active.jpg)
+
+*Design mockup · A Linux desktop in the foreground. The other machines get a tab each. Everything below the strip belongs to the guest.*
+
+## A tour of the workstation
+
+These are the interface goals. Click any mockup to see it at full size.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/workstation/inspector.jpg"><img src="docs/workstation/inspector.jpg" width="100%" alt="VM Inspector open on the right over a running Linux desktop"></a>
+      <br><strong>VM Inspector</strong><br>Pass a USB controller to a guest, change its audio output or take a snapshot without leaving the desktop.
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/workstation/control-plane.jpg"><img src="docs/workstation/control-plane.jpg" width="100%" alt="Control Plane with host graphs, running machines, PCI devices and storage pools"></a>
+      <br><strong>Control Plane</strong><br>Find a hidden machine, see where the RAM went and check which guest has the graphics card.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/workstation/stopped.jpg"><img src="docs/workstation/stopped.jpg" width="100%" alt="Powered-off Windows machine with Boot, Restore Snapshot and settings"></a>
+      <br><strong>Before you boot</strong><br>Check the CPU, memory and disk. Boot the machine, restore a snapshot or change its settings.
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/workstation/stopped-alt.jpg"><img src="docs/workstation/stopped-alt.jpg" width="100%" alt="Windowed launch card with a stopped Windows machine and a running Linux tab"></a>
+      <br><strong>Same desk, different machines</strong><br>In this windowed layout, Windows is off and Linux is still running one tab over.
+    </td>
+  </tr>
+</table>
+
+**The idea behind the tabs** is simple. Closing one should tuck the machine away by default. Bring it back with **Ctrl+Shift+T** and the same half-written document should still be there. Shutdown and removal are separate choices. Keep as many machines as storage allows and run as many as the hardware can handle.
+
+## Roadmap
+
+| Phase | What I want to be able to do |
+| --- | --- |
+| **01 · Standard VM — in progress** | Boot SYRINX from an external SSD, install Linux from an ISO, change CPU and RAM, then reboot and find my files where I left them. |
+| **02 · Multiple desktops** | Run two Linux desktops, hide or restore tabs and restart the interface without losing either session. |
+| **03 · Sound, devices and files** | Route a mic, attach USB devices, control clipboard access, share a folder, clone a clean install and roll back a snapshot. |
+| **04 · Haiku and Windows** | Boot Haiku and Windows 11 with virtual graphics, then test a dedicated GPU for Windows while the host keeps its own display. |
+| **05 · Memory on demand** | Let the active machine borrow spare RAM while background jobs keep their minimum. |
+| **06 · Everyday laptop** | Close the lid, wake up, reconnect to Wi-Fi and recover from a bad update. |
+| **07 · The beige years** | Explore PCem hardware profiles, Windows 3.1 through XP, FreeBSD and more experimental guests. Bring your own ROMs. |
+
+[Full roadmap and hands-on tests](ROADMAP.md)
 
 ## Try the desktop concept
 
-Open [index.html](index.html) from a local checkout in your browser and choose **Try the demo**. Select **Try Linux and Windows together**, edit Handoff.txt in one tab, and open it in the other. Pause a machine or use the restart control to explore startup behavior. The browser demo simulates both desktops and the shared storage. Reloading clears it.
+Open [the browser prototype](prototype/SYRINX.html) from a local checkout. Choose **Try Linux and Windows together**, edit `Handoff.txt` in one tab and open it in the other. Try pausing a machine or restarting. Reloading the page clears the simulation.
 
 ## What works today
 
@@ -65,11 +123,12 @@ KERNEL=/path/to/vmlinuz KERNEL_RELEASE=matching-module-version make nested
 
 Replace both values with the kernel path and its exact release under `/lib/modules`. The target assembles a fresh filesystem from local runtime files. It loads modules only inside the temporary VM and exposes no host disks, shared directories or network devices. Two sequential boots each have a 75-second timeout. The first deliberately hides VMX and must report that Intel KVM is unavailable. The second must complete the inner lab with acceleration. The build tree and archive are removed on exit. A successful run ends with `PASS nested KVM and cleanup`.
 
-## Goals
+## Pull up a chair
 
-- Start in Setup with a prebuilt image or a new virtual machine.
-- Switch between Linux and Windows with predictable keyboard, pointer and audio focus.
-- Offer a private virtual NAS with per-machine access.
-- Support dedicated GPU passthrough on compatible hardware. Investigate GPU partitioning where supported.
+If you try the lab, [tell me what happened](https://github.com/RetroCodeRamen/syrinx/issues). Include your CPU, Linux distribution, the command you ran and where things got weird. Leave out personal files, credentials, ROMs and disk images.
 
-See the [development roadmap](ROADMAP.md) for milestones and remaining tests. Use [GitHub Issues](https://github.com/RetroCodeRamen/syrinx/issues) for reproducible bugs and feature requests. Keep personal files, credentials and disk images out of reports.
+---
+
+The one feature still up for debate is whether switching tabs should make the *clunk* of a beige mechanical KVM switch.
+
+**Retro Code Ramen** 🍜
