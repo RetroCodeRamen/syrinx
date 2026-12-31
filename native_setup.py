@@ -32,7 +32,7 @@ def decode_frame(data):
 
 
 class Console(W.QWidget):
-    """Display QEMU VGA pixels. Use BIOS text only for readiness and change detection."""
+    """Verify the boot banner, then track text or mode 13h changes separately."""
     ready = C.pyqtSignal()
     fault = C.pyqtSignal(str)
     display_lost = C.pyqtSignal(str)
@@ -47,6 +47,8 @@ class Console(W.QWidget):
         self.video = G.QImage()
         self.cells = b""
         self.pending_cells = b""
+        self.graphics = None
+        self.pending_graphics = None
         self.temp = tempfile.TemporaryDirectory(prefix="syrinx-console-", dir="/tmp")
         self.folder = Path(self.temp.name)
         self.proc = C.QProcess(self)
@@ -112,10 +114,10 @@ class Console(W.QWidget):
             self.detach()
             self.display_lost.emit(message)
 
-    def send(self, command, **args):
+    def send(self, command, *, reply=None, **args):
         sock = self.display
         if sock is not None:
-            payload = {"execute": command, "id": command, "arguments": args}
+            payload = {"execute": command, "id": reply or command, "arguments": args}
             if sock.write(json.dumps(payload).encode() + b"\n") < 0:
                 self.lost(sock, "Cannot send a console request")
 
@@ -140,7 +142,12 @@ class Console(W.QWidget):
                     if not msg["return"]["running"]:
                         self.lost(sock, "Guest is not running")
                         return
-                    self.send("pmemsave", val=0xb8000, size=4000, filename="screen.bin")
+                    # The BIOS data area records the current video mode.
+                    self.send("pmemsave", reply="mode", val=0x449, size=1, filename="mode.bin")
+                elif msg["id"] == "mode":
+                    self.sample_display()
+                elif msg["id"] == "graphics":
+                    self.render_graphics()
                 elif msg["id"] == "pmemsave":
                     self.render_text()
                 elif msg["id"] == "screendump":
@@ -148,16 +155,41 @@ class Console(W.QWidget):
         except (ValueError, KeyError, OSError, TypeError):
             self.lost(sock, "Cannot read the guest console")
 
+    def sample_display(self):
+        mode = (self.folder / "mode.bin").read_bytes()
+        if len(mode) != 1:
+            raise ValueError("Missing BIOS video mode")
+        if mode == b"\x03":
+            self.send("pmemsave", val=0xb8000, size=4000, filename="screen.bin")
+        elif mode == b"\x13" and self.verified and (not self.connected or self.isVisible()):
+            # Only one request at a time. A hidden guest keeps its status
+            # checks but does not need a framebuffer read until shown again.
+            self.send("pmemsave", reply="graphics", val=0xa0000, size=64000,
+                      filename="pixels.bin")
+        else:
+            self.finish_poll()
+
+    def render_graphics(self):
+        pixels = (self.folder / "pixels.bin").read_bytes()
+        if len(pixels) != 64000:
+            raise ValueError("Incomplete VGA buffer")
+        if not self.connected or pixels != self.graphics:
+            self.pending_graphics = pixels
+            self.pending_cells = b""
+            self.send("screendump", filename="video.ppm")
+        else:
+            self.finish_poll()
+
     def render_text(self):
         cells = (self.folder / "screen.bin").read_bytes()
         if len(cells) != 4000:
             raise ValueError("Incomplete text buffer")
         chars = cells[::2].decode("cp437")
-        # Both pinned images use 80x25 text mode. Avoid writing a full RGB
-        # frame on every idle poll. Always capture on a fresh connection.
+        # Initial startup always requires the known text banner.
         if (self.verified or ("GUEST " + self.machine.template in chars
                               and "Closing the lab discards it." in chars)):
             if not self.connected or cells != self.cells:
+                self.pending_graphics = None
                 self.pending_cells = cells
                 self.send("screendump", filename="video.ppm")
                 return
@@ -169,6 +201,7 @@ class Console(W.QWidget):
             data = source.read(MAX_FRAME_BYTES)
         path.unlink()
         self.video = decode_frame(data)
+        self.graphics = self.pending_graphics
         self.cells = self.pending_cells
         self.setAccessibleDescription(self.toPlainText())
         self.update()
@@ -206,13 +239,16 @@ class Console(W.QWidget):
             event.accept()
             return
         text = event.text()
-        if (self.connected and self.isVisible() and self.hasFocus()
-                and not event.modifiers() and len(text) == 1
-                and text in "abcdefghijklmnopqrstuvwxyz0123456789 "):
+        focused = self.connected and self.isVisible() and self.hasFocus()
+        if focused and not event.modifiers() and event.key() == C.Qt.Key_F2:
+            key = "f2"
+        elif (focused and not event.modifiers() and len(text) == 1
+              and text in "abcdefghijklmnopqrstuvwxyz0123456789 "):
             key = "spc" if text == " " else text
-            self.send("send-key", keys=[{"type": "qcode", "data": key}], **{"hold-time": 16})
         else:
             super().keyPressEvent(event)
+            return
+        self.send("send-key", keys=[{"type": "qcode", "data": key}], **{"hold-time": 16})
 
     def process_error(self, error):
         message = ("Could not start QEMU" if error == C.QProcess.FailedToStart

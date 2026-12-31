@@ -1,0 +1,29 @@
+#!/bin/busybox sh
+# PID 1 in the disposable outer VM only.
+[ "$$" = 1 ] || exit 1
+export PATH=/usr/bin:/bin HOME=/tmp LC_ALL=C
+/bin/busybox mount -t devtmpfs devtmpfs /dev || exit 1
+exec </dev/null >/dev/console 2>&1
+set -e
+trap 'echo "SYRINX nested lab failed"; /bin/busybox poweroff -f' EXIT
+/bin/busybox mount -t proc proc /proc
+/bin/busybox mount -t sysfs sysfs /sys
+/bin/busybox mkdir -p /dev/shm
+/bin/busybox mount -t tmpfs tmpfs /dev/shm
+/bin/busybox chmod 1777 /tmp /dev/shm
+echo "SYRINX outer Linux ready"
+/bin/busybox insmod /irqbypass.ko
+/bin/busybox insmod /kvm.ko
+if ! /bin/busybox insmod /kvm-intel.ko; then
+    echo "SYRINX Intel KVM unavailable"
+    exit 1
+fi
+test -c /dev/kvm
+/bin/busybox chown 1000:1000 /dev/kvm
+echo "SYRINX inner KVM device ready"
+cd /tmp
+/usr/bin/setpriv --reuid=1000 --regid=1000 --clear-groups --no-new-privs \
+    /usr/bin/python3 -ISBu /lab/tools/syrinx-vm-check.py
+trap - EXIT
+echo "SYRINX nested lab complete"
+/bin/busybox poweroff -f

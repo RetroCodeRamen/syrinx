@@ -193,6 +193,89 @@ class SetupTests(unittest.TestCase):
                              expected.convertToFormat(QtGui.QImage.Format_RGB32))
         print("PASS distinct VGA pixels, scaled Qt paint and Shift+F7 on A and B")
 
+    def test_graphics_needs_verified_boot_and_complete_changed_pixels(self):
+        with patch.object(Console, "start"):
+            w = self.window()
+            w.open_button.click()
+            guest = w.console
+            mode = guest.folder / "mode.bin"
+            pixels = guest.folder / "pixels.bin"
+            with patch.object(guest, "send") as send:
+                mode.write_bytes(b"")
+                with self.assertRaises(ValueError):
+                    guest.sample_display()
+                mode.write_bytes(b"\x13")
+                guest.sample_display()
+                send.assert_not_called()
+                self.assertEqual(self.store.load().pending, "starter")
+                self.assertFalse(guest.connected)
+                guest.verified = guest.connected = True
+                guest.graphics = bytes(64000)
+                pixels.write_bytes(bytes(63999))
+                with self.assertRaises(ValueError):
+                    guest.render_graphics()
+                pixels.write_bytes(guest.graphics)
+                guest.render_graphics()
+                send.assert_not_called()
+                pixels.write_bytes(bytes(63999) + b"\x01")
+                guest.render_graphics()
+                send.assert_called_once_with("screendump", filename="video.ppm")
+                self.assertEqual(guest.graphics[-1], 0)
+
+    def test_live_graphics_only_refresh(self):
+        if not live:
+            self.skipTest("Requires --live")
+        w = self.window()
+        w.open_button.click()
+        self.check_guest(w, "A")
+        guest = w.console
+        pid = guest.proc.processId()
+        original = guest.cells
+
+        def bands():
+            image = guest.video
+            x = image.width() // 2
+            return tuple(image.pixelColor(x, y).getRgb()[:3]
+                         for y in (image.height() // 4, 3 * image.height() // 4))
+
+        def text_memory(name):
+            # Independent QMP sample of B800, outside the normal display loop.
+            path = guest.folder / name
+            guest.send("pmemsave", reply="probe", val=0xb8000, size=4000, filename=name)
+            self.wait_until(lambda: path.exists() and path.stat().st_size == 4000, w)
+            return path.read_bytes()
+
+        QtTest.QTest.keyClick(guest, Qt.Key_F2)
+        self.wait_until(lambda: bands()[0] != bands()[1], w)
+        initial = bands()
+        # VGA DAC expansion differs by a few levels between emulators.
+        self.assertEqual({tuple(c > 150 for c in rgb) for rgb in initial},
+                         {(True, False, False), (False, False, True)})
+        before = text_memory("before.bin")
+        self.wait_until(lambda: bands() == initial[::-1], w)
+        self.assertEqual(text_memory("after.bin"), before)
+
+        QtTest.QTest.keyClick(guest, Qt.Key_F7)
+        self.assertEqual(w.currentIndex(), 0)
+        # Allow a request already in flight to finish before checking idle work.
+        frame = guest.frames
+        self.wait_until(lambda: guest.frames >= frame + 2, w)
+        key = guest.video.cacheKey()
+        QtTest.QTest.keyClick(guest, Qt.Key_F2)
+        self.wait_until(lambda: guest.frames >= frame + 10, w)
+        self.assertEqual(guest.video.cacheKey(), key)
+        w.hide_button.click()
+        w.open_button.click()
+        self.wait_until(lambda: guest.connected, w)
+        self.assertEqual(guest.proc.processId(), pid)
+        self.assertNotEqual(guest.video.cacheKey(), key)
+        self.assertEqual(set(bands()), set(initial))
+        QtTest.QTest.keyClick(guest, Qt.Key_F2)
+        self.wait_until(lambda: guest.cells == original and bands()[0] == bands()[1], w)
+        QtTest.QTest.keyClicks(guest, "m")
+        self.wait_until(lambda: guest.toPlainText().rstrip().endswith("zm"), w)
+        print("PASS graphics-only swap, unchanged B800, hidden idle, reconnect and cursor")
+
     def test_live_switching(self):
         if not live:
             self.skipTest("Requires --live")

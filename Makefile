@@ -17,3 +17,7 @@ verify: check
 setup:
 	$(MAKE) -C lab check
 	/usr/bin/python3 -B native_setup.py --state .state/native-lab
+
+.PHONY: nested
+nested:
+	/usr/bin/python3 -IB nested.py

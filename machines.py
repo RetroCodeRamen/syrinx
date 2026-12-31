@@ -14,8 +14,8 @@ from journal_store import atomic_write
 
 # Only the two floppy images assembled from lab/guest.S are eligible.
 TEMPLATES = {
-    "A": ("1.img", "0e0488b1d5c1e47f35613292bd0a2112f9e2f20d580bb7d04a25d1f71dcc8320"),
-    "B": ("2.img", "af5e5302edd8b0811722a988c5a1f12f9175b57317524e796fbb2c9bc1c86db2"),
+    "A": ("1.img", "a2ab5ea1a6be2dfd4bdfe38d80b79f24a234cfc4479545dbfea61f4ee42017c2"),
+    "B": ("2.img", "dc82eb30070395c71920bcbb39d36ac84d3691f2847c4c5b7c55ef7d53d93782"),
 }
 
 
