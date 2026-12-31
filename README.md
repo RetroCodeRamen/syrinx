@@ -6,13 +6,9 @@
 
 **One computer. A whole computer room.**
 
-I want a Linux workstation, a Windows gaming PC and a beige Pentium with a Voodoo card. I have room on my desk for a laptop.
+SYRINX is a **workstation-first, bare-metal hypervisor** I’m building at [Retro Code Ramen](https://github.com/RetroCodeRamen). The goal is to boot straight into a native tabbed workspace. A small Linux host manages the hardware. Each desktop runs in its own VM, and switching computers is as easy as switching tabs.
 
-So here’s what I’m building at [Retro Code Ramen](https://github.com/RetroCodeRamen). Turn on the laptop and pick up where you left off. Leave a build running in Linux, switch to Windows, then open a third tab to see if that old DOS game really did sound better on a Sound Blaster.
-
-SYRINX is a desktop hypervisor. The plan is a small Linux host running a native Qt shell. Each machine gets its own tab, hardware settings and disk. The host handles the hardware. Your desktops run in VMs.
-
-[Try the lab](#native-setup) · [See the mockups](#a-tour-of-the-workstation) · [Roadmap](#roadmap) · [Run the tests](#run-the-tests)
+[The story](#why-im-building-syrinx) · [Try the lab](#native-setup) · [See the mockups](#a-tour-of-the-workstation) · [Roadmap](#roadmap) · [Run the tests](#run-the-tests)
 
 > [!NOTE]
 > **On the bench now** — Two real KVM test guests, live VGA graphics and a clickable browser demo. The demo is a simulation. The lab boots disposable BIOS images. A persistent Linux desktop and a standalone installer are still ahead.
@@ -20,6 +16,24 @@ SYRINX is a desktop hypervisor. The plan is a small Linux host running a native 
 ![Design mockup of a KDE guest filling the screen below a narrow strip of machine tabs and host controls](docs/workstation/active.jpg)
 
 *Design mockup · A Linux desktop in the foreground. The other machines get a tab each. Everything below the strip belongs to the guest.*
+
+## Why I’m building SYRINX
+
+Back in the early 2000s, when I was 15, I had VMware 3 running on my Windows XP box. I networked a handful of virtual machines with a few other physical computers I had around.
+
+Why? Just because I could.
+
+What blew my mind was that some of the computers on that network were sitting in the room with me, and a bunch of them were sitting inside one of those computers. I’ve been hooked ever since.
+
+Eventually, virtualization became part of my day job. Over the years I’ve worked with VMware ESXi, Hyper-V, Proxmox, VirtualBox and KVM. And when I want to spend an evening with a computer from the ’90s, there’s PCem.
+
+After I set up my home server, I kept thinking about the machine on my desk. I liked having the hypervisor in charge of the hardware, and I liked how easy it was to fire up a VM in VirtualBox. What would it feel like to put those two ideas together and design the whole thing around the person sitting at the keyboard?
+
+**Enter SYRINX.**
+
+I want to open my laptop and land right back in the desktop I was using. Leave a build running in Linux, switch to Windows, then pop over to a beige Pentium with a Voodoo card. Plug in a gamepad and give it to the machine I’m looking at. Close a tab, come back after dinner and find my work right where I left it.
+
+At 15, I built a network just because I could. This time I’m building the computer I want to use every day.
 
 ## A tour of the workstation
 
